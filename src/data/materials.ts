@@ -71,7 +71,7 @@ export interface GeneratorMix {
   frost: number;
   /** Honey: clear honey, coiling folds, rising air bubbles, sticky threads */
   honey: number;
-  /** Snowstorm: a lamplit night street in perspective, powder snow in slow curtains (night backdrop) */
+  /** Snowfall: a lamplit night street in perspective, powder snow in slow curtains (night backdrop) */
   snow: number;
   /** Starfall: a deep-blue glass sky of stars, with falling stars (night backdrop) */
   stars: number;
@@ -134,7 +134,7 @@ export const MATERIAL_GROUPS: { id: MaterialGroupId; label: string }[] = [
 export const MATERIALS: MaterialPreset[] = [
   {
     id: 'default', label: 'Origin', hint: 'Your animation', group: 'light', sessionSafe: true,
-    swatch: 'linear-gradient(135deg,#b8f46a,#7f8cff,#ff4fa8)',
+    swatch: 'linear-gradient(135deg,#6f8bff,#8f72ff 40%,#c86bd6 70%,#ff6e86)',
     gen: { ...NONE, origin: 1, absorb: 0.22, film: 0.55 },
     physics: { rippleK: 22, rippleSpeed: 0.55, rippleDecay: 1.6, rippleAmp: 0.018, jelly: 0.12, fluid: 0 },
     sound: {
@@ -186,7 +186,7 @@ export const MATERIALS: MaterialPreset[] = [
     id: 'honey', label: 'Honey', hint: 'Clear golden honey; drag to pull sticky threads, touch to let bubbles rise', group: 'glass', sessionSafe: true,
     swatch: 'radial-gradient(circle at 40% 35%,#fff3b0,#ffc22e 35%,#d97a06 70%,#5a2402)',
     gen: { ...NONE, honey: 1 },
-    physics: { rippleK: 4, rippleSpeed: 0.18, rippleDecay: 0.6, rippleAmp: 0.03, jelly: 1, fluid: 0.65, spring: 7 },
+    physics: { rippleK: 4, rippleSpeed: 0.14, rippleDecay: 0.7, rippleAmp: 0.028, jelly: 0.9, fluid: 0.55, spring: 6 },
     sound: {
       // thick and slow: a low, warm stir; dragging is a soft wet suction
       bed: [
@@ -407,21 +407,20 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    // a calm snowstorm at night: a street running away under warm lamps into fog, fine glittering powder in slow curtains
-    id: 'snow', label: 'Snowstorm', hint: 'A calm snowstorm down a lamplit street; touch and the flakes swirl round your finger', group: 'atmosphere', sessionSafe: true,
+    // a still winter night: soft snow falling slowly past a lamplit street, nothing hurried
+    id: 'snow', label: 'Snowfall', hint: 'Soft snow falling past a lamplit street; touch and the flakes swirl round your finger', group: 'atmosphere', sessionSafe: true,
     swatch: 'radial-gradient(circle at 50% 42%,#ffe6c2,#c98d55 16%,#2a2a36 48%,#07080d)',
     gen: { ...NONE, snow: 1, matte: 1 },
     physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },
     sound: {
-      // muffled by the snow: a low hush, the powder's soft hiss, and the wind swelling with each gust
+      // the hush of falling snow: everything muffled, a faint soft air, nothing more
       bed: [
-        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 420, q: 0.3 }, gain: 0.028 },
-        { kind: 'noise', color: 'pink', filter: { type: 'lowpass', freq: 600, q: 0.3 }, gain: 0.01 },
-        { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 320, q: 0.8 }, gain: 0.03, lfo: { target: 'freq', rate: 0.03, depth: 80 }, follow: 'wind' },
+        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 380, q: 0.3 }, gain: 0.024, lfo: { target: 'gain', rate: 0.03, depth: 0.006 } },
+        { kind: 'noise', color: 'pink', filter: { type: 'lowpass', freq: 520, q: 0.3 }, gain: 0.008, lfo: { target: 'gain', rate: 0.05, depth: 0.003 } },
       ],
-      // the glints: a very faint glassy shimmer
-      event: { voice: 'sparkle', notes: [587.33, 659.25, 783.99, 880, 1046.5], count: [3, 2], gap: 0.09, decay: 0.6, amp: 0.006 },
-      rate: 0.12,
+      // the glints: a very faint glassy shimmer, rarely
+      event: { voice: 'sparkle', notes: [587.33, 659.25, 783.99, 880, 1046.5], count: [3, 2], gap: 0.1, decay: 0.6, amp: 0.005 },
+      rate: 0.06,
     },
   },
   {

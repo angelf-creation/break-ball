@@ -59,7 +59,7 @@ uniform vec4 uHoneyBub[8]; // rising bubbles (Honey, Lava Lamp): xy = where (vie
 uniform float uHoneyT;     // their clock
 uniform vec2 uJelly;       // the body's wobble (soft materials): what's inside sways with it
 uniform float uLava;      // Lava Lamp
-uniform float uSnow;    // Snowstorm
+uniform float uSnow;    // Snowfall
 uniform float uStars;   // Starfall
 uniform mat3 uSkyRot;   // the slow turn of the sky
 uniform float uFerroLook; // ferrofluid: black mirror
@@ -160,7 +160,15 @@ vec3 videoCol(vec2 p){
 
 vec3 origin(vec2 p){
   vec3 c = opCell(p);
-  if (uVideoOn > 0.001) c = mix(c, videoCol(p), uVideoOn * uVideoMix);
+  if (uVideoOn > 0.001){
+    // the animation keeps its motion and light, but its colours are graded onto the calm
+    // palette (soft blue, lavender, orchid, rose): no lime or green cast
+    vec3 v = videoCol(p);
+    float l = lum(v);
+    vec3 graded = palette(0.1 + sqrt(max(l, 0.0)) * 1.15 + 0.08 * (v.r - v.g)) * (l * 1.5 + 0.02);
+    graded += vec3(0.012, 0.01, 0.03) * (1.0 - smoothstep(0.0, 0.12, l));   // the darks lean deep indigo
+    c = mix(c, graded, uVideoOn * uVideoMix);
+  }
   return c;
 }
 
@@ -456,7 +464,7 @@ vec3 refrSource(vec2 q){
 #ifdef G_SNOW
 float fbm2s(vec2 p){ return 0.66 * snoise(p) + 0.34 * snoise(p * 2.1 + 17.1); }
 
-// ---------- Snowstorm ----------
+// ---------- Snowfall ----------
 // ~2700 K tungsten in linear light: warm white, not the orange of sodium lamps
 const vec3 LAMP_C = vec3(1.0, 0.52, 0.19);
 
@@ -520,49 +528,46 @@ vec3 snowStreet(vec2 s, out float glow){
   return col;
 }
 
-// Fine powder snow drifting one way (a drag turns it for a while), in orb radii around the orb (o). Near flakes are big
-// and out of focus, mid ones sharp, the far ones tiny glitter lost in the fog; flakes passing
-// near a lamp catch its light and glint for a moment. glow = lamp light in the air here.
+// Gentle snowfall on a still night, in orb radii around the orb (o): soft flakes floating
+// down slowly, each rocking gently from side to side; big out-of-focus flakes close by, sharp
+// ones in the middle, tiny ones far off. Flakes passing the lamp catch its light and now and
+// then glint softly. A drag nudges the air for a while (uSnowWind). glow = lamp light here.
 vec3 snowfall(vec2 o, float glow){
   float t = uFieldTime;
-  // the finger stirs the air: flakes near it are carried round, then rejoin the wind
+  // the finger stirs the air: flakes near it are carried round, then drift on
   vec2 sw = o - uSwirl.xy;
   float swA = uSwirl.z * exp(-dot(sw, sw) / 0.12);
   float cs = cos(swA), sn = sin(swA);
   o = uSwirl.xy + mat2(cs, -sn, sn, cs) * sw;
-  // long curtains swaying left and right in slow waves
-  float curtain = 0.0;   // it drifts one way only; a drag turns it for a while (uSnowWind)
-  vec3 lit = vec3(0.022, 0.03, 0.05) + LAMP_C * glow * 2.0;
+  vec3 lit = vec3(0.024, 0.032, 0.052) + LAMP_C * glow * 2.0;
   vec3 c = vec3(0.0);
   for (int i = 0; i < 4; i++){
     float fi = float(i);
-    // 0 near bokeh, 1 mid sharp, 2 fine powder, 3 far glitter
-    float cells = i == 0 ? 1.7 : i == 1 ? 5.0 : i == 2 ? 12.0 : 26.0;
-    float fall = i == 0 ? 0.15 : i == 1 ? 0.08 : i == 2 ? 0.05 : 0.03;
-    float size = i == 0 ? 0.11 : i == 1 ? 0.016 : i == 2 ? 0.0075 : 0.0042;
-    float soft = i == 0 ? 0.9 : i == 1 ? 0.3 : 0.5;
-    float lev = i == 0 ? 0.16 : i == 1 ? 0.7 : i == 2 ? 0.55 : 0.4;
-    float dens = i == 0 ? 0.86 : i == 1 ? 0.6 : i == 2 ? 0.35 : 0.25;
+    // 0 near and out of focus, 1 mid and sharp, 2 small, 3 far away
+    float cells = i == 0 ? 1.5 : i == 1 ? 4.0 : i == 2 ? 9.0 : 18.0;
+    float fall = i == 0 ? 0.06 : i == 1 ? 0.045 : i == 2 ? 0.03 : 0.02;
+    float size = i == 0 ? 0.1 : i == 1 ? 0.02 : i == 2 ? 0.009 : 0.005;
+    float soft = i == 0 ? 0.9 : i == 1 ? 0.45 : 0.55;
+    float lev = i == 0 ? 0.14 : i == 1 ? 0.7 : i == 2 ? 0.55 : 0.38;
+    float dens = i == 0 ? 0.88 : i == 1 ? 0.62 : i == 2 ? 0.55 : 0.5;
     float depth = i == 0 ? 1.6 : i == 1 ? 1.0 : i == 2 ? 0.7 : 0.45;
     vec2 q = o * cells;
     q.y += t * fall * cells;
-    q.x -= (uSnowWind.x * depth + curtain * depth) * cells + q.y * uSnowWind.y * depth * 0.6;
+    q.x -= uSnowWind.x * depth * cells;
     vec2 cell = floor(q);
     float h = hash12(cell + fi * 31.0);
-    vec2 ce = vec2(0.5) + 0.6 * (hash22(cell + fi * 7.0) - 0.5);
-    ce.x += 0.12 * sin(t * (0.5 + h * 0.6) + h * 30.0);
+    vec2 ce = vec2(0.5) + 0.5 * (hash22(cell + fi * 7.0) - 0.5);
+    ce.x += 0.12 * sin(t * (0.22 + h * 0.3) + h * 30.0);           // rocking slowly as it falls
     vec2 fv = (fract(q) - ce) / cells;
     float dd = length(fv);
     float fl = (1.0 - smoothstep(size * (1.0 - soft), size, dd)) * step(dens, h);
-    // a brief glint as the flake turns in the light
-    float glint = pow(max(sin(t * (1.2 + 2.5 * fract(h * 13.0)) + h * 90.0), 0.0), 40.0) * step(1.0, fi) * (0.5 + 3.0 * glow);
-    c += lit * fl * lev * (0.55 + 0.45 * fract(h * 17.0)) * (1.0 + 3.0 * glint);
+    // a soft glint as the flake turns in the light
+    float glint = pow(max(sin(t * (0.6 + 1.2 * fract(h * 13.0)) + h * 90.0), 0.0), 60.0) * step(1.0, fi) * (0.3 + 2.0 * glow);
+    c += lit * fl * lev * (0.55 + 0.45 * fract(h * 17.0)) * (1.0 + 2.0 * glint);
   }
-  // the haze of powder between the flakes, thicker in the curtains
-  float hz = smoothstep(0.15, 0.95, 0.5 + 0.6 * fbm2s(vec2(o.x * 0.45 - uSnowWind.x * 0.8 - curtain, o.y * 0.2 + t * 0.03)));
-  // the curtains themselves: soft, slanting veils of powder drifting across
-  float veil = 0.5 + 0.5 * sin((o.x - uSnowWind.x * 1.2 - curtain * 1.5) * 2.2 + o.y * 0.6 * uSnowWind.y);
-  c += (vec3(0.004, 0.006, 0.011) + LAMP_C * glow * 0.2) * hz * (0.6 + 0.5 * veil * veil);
+  // a faint softness in the air
+  float hz = smoothstep(0.2, 0.95, 0.5 + 0.6 * fbm2s(vec2(o.x * 0.4, o.y * 0.25 + t * 0.015)));
+  c += (vec3(0.003, 0.0045, 0.008) + LAMP_C * glow * 0.12) * hz;
   return c;
 }
 
@@ -693,7 +698,7 @@ void main(){
   vec2 q = -p * 0.82;
   vec2 qs = surf(q, -1.0);
   vec3 bc = artist(pattern(qs), qs, q) * 0.2;
-  bc *= mix(vec3(1.0), uLightColor, 0.38) * uLightInt + uAmbient;
+  bc *= mix(vec3(1.0), uLightColor, 0.18) * uLightInt + uAmbient; // a touch of warmth only: strong orange would muddy blues into olive
   float backA = (1.0 - uSoften * smoothstep(0.45, 1.0, r) * 0.95) * (1.0 - uCreature);
 #ifdef G_BUBBLE
   if (uBubble > 0.002){
@@ -995,9 +1000,9 @@ void main(){
   }
 #endif
 
-  // ---- Snowstorm: the whole storm held in the ball ----
-  // A lamplit street in perspective inside the glass, fine powder snow drifting across it in
-  // slow curtains, a rim of cold reflections, a warm point of lamplight and a cap of snow on top.
+  // ---- Snowfall: a still snowy night held in the ball ----
+  // A lamplit street in perspective inside the glass, soft snow falling slowly past it, a rim
+  // of cold reflections, a faint point of lamplight and a cap of snow settled on top.
 #ifdef G_SNOW
   if (uSnow > 0.002){
     vec2 lq = p * (1.0 - 0.08 * T) + dN * 0.25;                       // the glass bends it a little
@@ -1499,7 +1504,7 @@ void main(){
   vec3 col = body;
 
   // time-of-day: a gentle tint and brightness, not a full white-balance shift
-  vec3 tint = mix(vec3(1.0), uLightColor, 0.38) * uLightInt + uAmbient;
+  vec3 tint = mix(vec3(1.0), uLightColor, 0.18) * uLightInt + uAmbient; // a touch of warmth only: strong orange would muddy blues into olive
   col *= tint;
   col += emission; // self-luminous: after the lighting, untouched by time of day
 
@@ -1533,7 +1538,7 @@ void main(){
   alpha *= 1.0 - uCreature;
   alpha = mix(alpha, bubbleA, clamp(uBubble, 0.0, 1.0));
   alpha = mix(alpha, lavaA, clamp(uLava, 0.0, 1.0));
-  // the artist over a full scene (the snowstorm's ball already shows the graded street)
+  // the artist over a full scene
   col = artistGrade(col, p, uSceneArt.z);
   // Honey: a sticky thread pulled out of it lies over the ball too (drawn by the backdrop outside it)
   if (uThreadB.z > 0.002){

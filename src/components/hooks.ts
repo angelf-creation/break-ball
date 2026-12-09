@@ -3,9 +3,8 @@ import { MODE_PACE, saveBreath, store } from '../state/store';
 import { MATERIAL_BY_ID } from '../data/materials';
 import type { BreathPresetId } from '../time/breath';
 import { OPEN_MIN_SEC, SESSION_BY_ID } from '../data/sessions';
-import { addEntry, completionMessage, earnsBloom, readJournal, welcomeBack } from '../state/journal';
+import { addEntry, completionMessage, earnsBloom, readJournal } from '../state/journal';
 import type { AppMode, SessionId } from '../state/types';
-import { loadMusic } from '../audio/music';
 import type { AudioEngine } from '../audio/AudioEngine';
 
 /** Keeps reduced-motion, compact layout and the auto video choice in sync with the viewport. */
@@ -48,6 +47,51 @@ export function setMode(mode: AppMode) {
   });
 }
 
+/**
+ * The session in progress is also kept on this device while it runs, with a heartbeat every
+ * few seconds. If the page is reloaded, the phone discards the tab, or the browser closes,
+ * the time actually sat is still logged the next time the app opens (and a reload in the
+ * middle simply carries on). Nothing leaves the device.
+ */
+const ACTIVE_KEY = 'break-ball.active-session';
+const BEAT_MS = 5000;
+interface ActiveSession {
+  id: SessionId;
+  startedAt: number;
+  durationSec: number;
+  lastSeen: number;
+}
+function saveActive(a: ActiveSession | null) {
+  try {
+    if (a) window.localStorage.setItem(ACTIVE_KEY, JSON.stringify(a));
+    else window.localStorage.removeItem(ACTIVE_KEY);
+  } catch {
+    /* storage blocked: the session still runs, it just can't survive a reload */
+  }
+}
+function readActive(): ActiveSession | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(ACTIVE_KEY) ?? 'null');
+    if (v && typeof v.startedAt === 'number' && typeof v.lastSeen === 'number' && SESSION_BY_ID[v.id as SessionId]) return v;
+  } catch {
+    /* unreadable: ignore */
+  }
+  return null;
+}
+function beat() {
+  const { session } = store.get();
+  if (session.id === 'free' || session.startedAt == null) return;
+  saveActive({ id: session.id, startedAt: session.startedAt, durationSec: session.durationSec, lastSeen: Date.now() });
+}
+
+/** Seconds actually sat so far in the current session (never more than its length). */
+function sat(now = Date.now()): number {
+  const { session } = store.get();
+  if (session.startedAt == null) return 0;
+  const ran = (now - session.startedAt) / 1000;
+  return session.durationSec > 0 ? Math.min(ran, session.durationSec) : ran;
+}
+
 /** Start a session of the given length (or 'free' to end one). */
 export function startSession(id: SessionId) {
   if (id === 'free') {
@@ -56,8 +100,10 @@ export function startSession(id: SessionId) {
   }
   const info = SESSION_BY_ID[id];
   saveLen(id);
+  const startedAt = Date.now();
+  saveActive({ id, startedAt, durationSec: info.durationSec, lastSeen: startedAt });
   store.set({
-    session: { id, startedAt: Date.now(), durationSec: info.durationSec },
+    session: { id, startedAt, durationSec: info.durationSec },
     sessionLength: id,
     historyOpen: false,
     calendarOpen: false,
@@ -77,27 +123,30 @@ function saveLen(id: SessionId) {
 /**
  * End the current session. Everything eases out from here (scene pace, breath
  * scale, audio calm all damp back over a few seconds), nothing cuts.
- * An open session that ran at least a minute counts as completed.
+ * Ending early still counts: whatever was actually sat (at least a minute) is logged,
+ * for open sessions and for timed ones stopped before the end.
  */
 export function endSession() {
   const { session } = store.get();
-  if (session.id === 'open' && session.startedAt != null) {
-    const ran = (Date.now() - session.startedAt) / 1000;
+  if (session.id !== 'free' && session.startedAt != null) {
+    const ran = sat();
     if (ran >= OPEN_MIN_SEC) {
       completeSession(Math.round(ran));
       return;
     }
   }
+  saveActive(null);
   store.set({ session: { id: 'free', startedAt: null, durationSec: 0 } });
   setMode('play');
 }
 
 /** Log a completed session; the first of a week that continues a weekly run blooms the orb. */
-function completeSession(durationSec: number) {
+function completeSession(durationSec: number, endedAt?: Date) {
   const s = store.get();
-  const now = new Date();
+  const now = endedAt ?? new Date();
   const before = readJournal();
   const bloom = earnsBloom(before, now);
+  saveActive(null);
   const after = addEntry({
     at: now.toISOString(),
     startedAt: new Date(s.session.startedAt ?? now.getTime() - durationSec * 1000).toISOString(),
@@ -105,6 +154,7 @@ function completeSession(durationSec: number) {
     breath: s.breathPreset,
     material: s.material,
     length: s.session.id,
+    plannedSec: s.session.durationSec,
   });
   const msg = completionMessage(after, now);
   store.set({
@@ -119,14 +169,6 @@ function completeSession(durationSec: number) {
 export function setBreathPreset(id: BreathPresetId) {
   saveBreath(id);
   store.set({ breathPreset: id });
-}
-
-/** On opening: upgrade the journal if needed, and greet someone who has been away. */
-export function useWelcome() {
-  useEffect(() => {
-    const text = welcomeBack(readJournal());
-    if (text) store.set({ notice: { text, at: Date.now(), sparkle: false } });
-  }, []);
 }
 
 /**
@@ -167,7 +209,7 @@ export function useKeepAwake() {
       // phones show the session on the lock screen while sound plays
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata =
-          id === 'free' ? null : new MediaMetadata({ title: `Break Ball · ${SESSION_BY_ID[id].label}`, artist: s.music && id === 'm42' ? s.music.name : 'Slow Breath · Soft Focus' });
+          id === 'free' ? null : new MediaMetadata({ title: `Break Ball · ${SESSION_BY_ID[id].label}`, artist: 'Slow Breath · Soft Focus' });
         navigator.mediaSession.playbackState = id === 'free' ? 'none' : 'playing';
       }
     });
@@ -181,9 +223,41 @@ export function useKeepAwake() {
   }, []);
 }
 
-/** Ends timed sessions on completion and plays a soft chime. */
+/**
+ * On opening: a session that was running when the page went away. If it was only a reload
+ * (seen in the last minute), it carries on. Otherwise the time actually sat, up to the last
+ * heartbeat, is logged, quietly, as long as it was at least a minute.
+ */
+function restoreSession() {
+  const a = readActive();
+  if (!a) return;
+  const now = Date.now();
+  const len = a.durationSec;
+  const lastSat = (a.lastSeen + BEAT_MS - a.startedAt) / 1000;
+  const fresh = now - a.lastSeen < 60_000;
+  if (fresh && (len === 0 || (now - a.startedAt) / 1000 < len)) {
+    store.set({ session: { id: a.id, startedAt: a.startedAt, durationSec: len }, sessionLength: a.id });
+    setMode('session');
+    return;
+  }
+  // a timed session that reached its end while away counts in full
+  const done = len > 0 && (fresh || (now - a.startedAt) / 1000 >= len) && lastSat >= len - 30 ? len : Math.min(lastSat, len > 0 ? len : lastSat);
+  if (done < OPEN_MIN_SEC) {
+    saveActive(null);
+    return;
+  }
+  store.set({ session: { id: a.id, startedAt: a.startedAt, durationSec: len } });
+  completeSession(Math.round(done), new Date(Math.min(now, a.startedAt + done * 1000)));
+}
+
+/** Ends timed sessions on completion and plays a soft chime; keeps the heartbeat going. */
 export function useSessionClock(audio?: AudioEngine) {
   useEffect(() => {
+    restoreSession();
+    const hb = window.setInterval(beat, BEAT_MS);
+    const away = () => beat();
+    window.addEventListener('pagehide', away);
+    document.addEventListener('visibilitychange', away);
     const t = window.setInterval(() => {
       const { session } = store.get();
       if (session.id === 'free' || session.startedAt == null || session.durationSec <= 0) return; // open timer: no end
@@ -194,7 +268,12 @@ export function useSessionClock(audio?: AudioEngine) {
         if (late < 30) audio?.chime();
       }
     }, 250);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      clearInterval(hb);
+      window.removeEventListener('pagehide', away);
+      document.removeEventListener('visibilitychange', away);
+    };
   }, [audio]);
 }
 
@@ -215,9 +294,12 @@ export function useAudioSync(audio: AudioEngine) {
     let prev = store.get();
     audio.setVolume(prev.sound.volume);
     audio.setMix(prev.mix);
-    loadMusic()
-      .then((m) => m && !store.get().music && store.set({ music: m }))
-      .catch(() => {});
+    // the song picker is gone: free the space a song chosen earlier took on this device
+    try {
+      indexedDB.deleteDatabase('break-ball');
+    } catch {
+      /* not available: nothing was stored */
+    }
     const unsub = store.subscribe(() => {
       const s = store.get();
       if (s.sound.enabled !== prev.sound.enabled) {
@@ -227,19 +309,7 @@ export function useAudioSync(audio: AudioEngine) {
       if (s.sound.volume !== prev.sound.volume) audio.setVolume(s.sound.volume);
       if (s.material !== prev.material) audio.setMaterial(s.material);
       if (s.mix !== prev.mix) audio.setMix(s.mix);
-      if (s.music !== prev.music) audio.setMusic(s.music?.file ?? null);
-      // the song belongs to the 42 minute session: it starts from the top with it, and eases
-      // away when the session ends
-      const was = prev;
-      prev = s; // before any store.set below, so this never runs twice for one change
-      if (s.session.startedAt !== was.session.startedAt) {
-        if (s.session.id === 'm42' && s.music) {
-          audio.rewindMusic();
-          store.set({ musicPlaying: true, sound: { ...s.sound, enabled: true } });
-        } else if (s.session.id === 'free' && was.session.id === 'm42' && s.musicPlaying) store.set({ musicPlaying: false });
-      }
-      const now = store.get();
-      if (now.musicPlaying !== was.musicPlaying) audio.playMusic(now.musicPlaying);
+      prev = s;
     });
     return () => {
       unsub();

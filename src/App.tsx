@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SceneCanvas } from './components/SceneCanvas';
 import { HUD } from './components/HUD';
-import { useAudioSync, useEnvironmentSync, useKeepAwake, useSessionClock, useWelcome } from './components/hooks';
+import { useAudioSync, useEnvironmentSync, useKeepAwake, useSessionClock } from './components/hooks';
 import { AudioEngine } from './audio/AudioEngine';
 import { store } from './state/store';
 
@@ -15,7 +15,6 @@ export default function App() {
   useEnvironmentSync();
   useAudioSync(audio);
   useSessionClock(audio);
-  useWelcome();
   useKeepAwake();
 
   return (

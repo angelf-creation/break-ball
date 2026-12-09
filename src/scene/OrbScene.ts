@@ -50,7 +50,7 @@ export interface SceneOptions {
   onStar?: (intensity: number, pan: number) => void;
   /** a named one-shot for the material's sound (honey: a thread letting go, a bubble surfacing) */
   onCue?: (name: CueId, intensity: number, pan: number) => void;
-  /** a live value for the sound (Snowstorm: how hard the wind blows now, 0..1), sent a few times a second */
+  /** a live value for the sound (Snowfall: how hard the wind blows now, 0..1), sent a few times a second */
   onDrive?: (name: DriveId, value: number) => void;
 }
 
@@ -174,7 +174,8 @@ export class OrbScene {
     uGrow: { value: 0 },
     uGrowFade: { value: 1 },
     uArmSway: { value: new THREE.Vector2() },
-    uTouchCrack: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, -1)) },
+    // the two newest touches on Ice (each is a costly ray-cast: more could make a phone's GPU time out)
+    uTouchCrack: { value: Array.from({ length: 2 }, () => new THREE.Vector4(0, 0, 1, -1)) },
     uRoot: { value: 0 },
     uBubble: { value: 0 },
     uBubbleTouch: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -519,12 +520,9 @@ export class OrbScene {
   private ferroSwayW = 0.9;
   private ferroSwayAmt = 0.18;
   private ferroDir = new THREE.Vector3(0, 0, 1);
-  /** Snowstorm: how far the wind has carried the snow, how hard it blows now, its clock, when the sound hears next, the finger's swirl */
+  /** Snowfall: how far the air has carried the snow sideways, and the finger's swirl */
   private snowWind = 0;
-  private gust = 0;
-  private gustAt = 0;
-  private gustT = 0;
-  /** Snowstorm: how far a drag has turned the wind (eases back to 0) */
+  /** Snowfall: how hard a drag has nudged the air (eases back to 0) */
   private snowPush = 0;
   private swirl = new THREE.Vector3();
   /** Sky: the sun's elevation (eased), its direction in the ball, when the next bird may sing */
@@ -938,7 +936,7 @@ export class OrbScene {
       this.U.uSkyTrail.value[this.skyTrailIdx].set(sp.x, sp.y, Math.min(1, 0.45 + 0.5 * strength), 0);
       this.skyTrailIdx = (this.skyTrailIdx + 1) % 6;
     }
-    // Snowstorm: the finger stirs the air; the flakes swirl softly round it (Sky: wisps curl)
+    // Snowfall: the finger stirs the air; the flakes swirl softly round it (Sky: wisps curl)
     if (this.gen.snow > 0.3 || this.gen.sky > 0.3) {
       const sp = this.screenOf(dir);
       this.swirl.set(sp.x, sp.y, Math.min(1.8, this.swirl.z + 0.8 * strength));
@@ -1030,7 +1028,7 @@ export class OrbScene {
     // Honey resists: the ball turns less, and the thread's end follows the finger anywhere
     this.turn(dx * (1 - 0.6 * this.gen.honey), dy * (1 - 0.6 * this.gen.honey));
     if (this.gen.sky > 0.5) this.skyGust = Math.min(1, this.skyGust + Math.hypot(dx, dy) / dtm * 0.02);
-    if (this.gen.snow > 0.5) this.snowPush = Math.max(-0.06, Math.min(0.06, this.snowPush + dx * 0.05));
+    if (this.gen.snow > 0.5) this.snowPush = Math.max(-0.04, Math.min(0.04, this.snowPush + dx * 0.03));
     if (this.gen.ink > 0.5 && this.ink && d.onBall) {
       // stirring: the water follows the finger, curling into eddies behind it
       const f = this.fingerOrb(e.clientX, e.clientY);
@@ -1347,7 +1345,7 @@ export class OrbScene {
     // the pillow's hollow: sinks quickly under the hand, fills out slowly
     this.dent = damp(this.dent, this.pressed ? 1 : 0, this.pressed ? 6 : 0.9, dt);
     // honey: a deep, soft dent that wobbles back like jelly (underdamped, ~1.5-2 s to settle)
-    springTo(this.honeyDentS, this.pressed ? 0.9 : 0, 3.2, 0.3, dt);
+    springTo(this.honeyDentS, this.pressed ? 0.9 : 0, 2.4, 0.45, dt);   // thick and slow: one soft overshoot
     const pillowDent = Math.max(this.dent, Math.min(1, this.disperse * 0.5) * (this.pressed ? 1 : 0.4));
     U.uDent.value.w = pillowDent + (this.honeyDentS.x - pillowDent) * Math.min(1, this.gen.honey);
     U.uDentAmt.value = this.gen.honey * 0.85;
@@ -1553,23 +1551,16 @@ export class OrbScene {
       this.bubbleTwist *= Math.exp(-dt * 0.8);
       U.uBubbleTouch.value.w = this.bubbleTwist;
     }
-    U.uWobble.value = (g.bubble + 1.5 * g.honey) * (reduced ? 0.4 : 1); // honey breathes and jiggles as a whole
+    U.uWobble.value = (g.bubble + 1.1 * g.honey) * (reduced ? 0.4 : 1); // honey breathes and jiggles as a whole
     U.uSnow.value = g.snow;
     U.uStars.value = g.stars;
     if (g.snow > 0.001) {
-      // a calm storm: the snow drifts one way, gently; a drag across the ball turns it for a
-      // while, then it eases back. The wind's level (for the sound) breathes slowly.
-      this.gustT += dt * this.pace * (reduced ? 0.5 : 1);
+      // still air: the snow falls almost straight down; a drag across the ball nudges it for a
+      // while, then it eases back
       this.snowPush = damp(this.snowPush, 0, 0.25, dt);
-      const vel = 0.008 + this.snowPush;
+      const vel = 0.0015 + this.snowPush;
       this.snowWind += dt * this.pace * vel * (reduced ? 0.5 : 1);
-      this.gust = damp(this.gust, 0.35 + 0.25 * Math.sin((this.gustT * Math.PI * 2) / 23) + Math.min(0.4, Math.abs(this.snowPush) * 6), 1.5, dt);
       U.uSnowWind.value.set(this.snowWind, vel * 5);
-      this.gustAt -= dt;
-      if (this.gustAt <= 0) {
-        this.gustAt = 0.25;
-        this.opts.onDrive?.('wind', this.gust * Math.min(1, g.snow));
-      }
     }
     this.swirl.z = damp(this.swirl.z, 0, 0.6, dt); // the air settles back slowly
     U.uSwirl.value.set(this.swirl.x, this.swirl.y, this.swirl.z, 0);

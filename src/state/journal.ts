@@ -17,6 +17,8 @@ export interface JournalEntry {
   material: MaterialId | (string & {});
   /** which session length was chosen ('m5', 'open', ...) */
   length?: string;
+  /** the chosen length in seconds (0 = open); durationSec is what was actually sat */
+  plannedSec?: number;
 }
 
 /**
@@ -58,6 +60,7 @@ function upgrade(raw: unknown, day: string | null, i: number): JournalEntry | nu
     breath: (typeof o.breath === 'string' ? o.breath : 'calm') as BreathPresetId,
     material: typeof o.material === 'string' ? o.material : typeof o.scene === 'string' ? o.scene : '',
     length: typeof o.length === 'string' ? o.length : undefined,
+    plannedSec: num(o.plannedSec) ?? undefined,
   };
 }
 
@@ -141,27 +144,21 @@ function dayRun(list: JournalEntry[], now: Date): number {
 
 const DEFAULT_DONE = 'Session complete · take your time returning';
 
+const minutes = (sec: number) => Math.max(1, Math.round(sec / 60));
+
 /** What to say after a session. `after` already includes it. Never mentions a missed day. */
 export function completionMessage(after: JournalEntry[], now = new Date()): { text: string; sparkle: boolean } {
-  if (after.length <= 1) return { text: 'First pause taken. Even 5 minutes shifts your nervous system.', sparkle: false };
+  const last = after[after.length - 1];
+  const m = last ? minutes(last.durationSec) : 1;
+  if (after.length <= 1) return { text: `First pause taken: ${m} min of slow breathing, saved in your calendar.`, sparkle: false };
   const today = after.filter((e) => dayKey(new Date(e.at)) === dayKey(now));
   if (today.length === 1 && dayRun(after, now) % 7 === 0)
     return { text: 'Woow — a whole week of giving yourself space. Keep going.', sparkle: true };
   if (today.length > 1) {
-    const min = Math.max(1, Math.round(today.reduce((a, e) => a + e.durationSec, 0) / 60));
+    const min = minutes(today.reduce((a, e) => a + e.durationSec, 0));
     return { text: `${today.length} breaks today (${min} min) — giving your mind real breathing room.`, sparkle: false };
   }
-  return { text: DEFAULT_DONE, sparkle: false };
-}
-
-/** Days away before "welcome back" is said on opening. */
-const AWAY_DAYS = 7;
-export function welcomeBack(list: JournalEntry[], now = new Date()): string | null {
-  const last = list[list.length - 1];
-  if (!last) return null;
-  return now.getTime() - Date.parse(last.at) >= AWAY_DAYS * 86400000
-    ? 'Welcome back. No streaks to lose—just a fresh moment to reset.'
-    : null;
+  return { text: `${m} min · ${DEFAULT_DONE.toLowerCase()}`, sparkle: false };
 }
 
 /** local calendar day key, YYYY-MM-DD */

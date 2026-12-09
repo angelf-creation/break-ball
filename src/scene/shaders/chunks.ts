@@ -313,8 +313,8 @@ uniform vec3 uBleed;    // colour of the light the orb spills into the field
 uniform float uBleedAmt;
 uniform float uStudio;   // Pashgian: a soft studio sweep with a coloured cast shadow
 uniform vec4 uAura;       // light moving around the ball: xy = its offset, z = strength, w = held breath 0..1
-uniform vec2 uSnowWind;   // Snowstorm: x = how far the wind has carried the snow, y = its slant now (signed)
-uniform vec4 uSwirl;      // Snowstorm: xy = where the finger stirred the air (orb radii), z = strength
+uniform vec2 uSnowWind;   // Snowfall: x = how far the wind has carried the snow, y = its slant now (signed)
+uniform vec4 uSwirl;      // Snowfall: xy = where the finger stirred the air (orb radii), z = strength
 uniform vec4 uMeteor;     // falling star: xy = start (orb radii, screen-aligned), z = heading, w = progress 0..1
 uniform vec4 uMeteorB;    // x = path length, y = brightness, z = on
 uniform vec4 uBreathGlow;  // session: rgb = the breath's colour (warm in, cool out), w = how much
@@ -369,7 +369,7 @@ float meteor(vec2 q){
 }
 
 
-// The active artist over a full scene (Snowstorm, Starfall, Sky, Ink): the light keeps its
+// The active artist over a full scene (Snowfall, Starfall, Sky, Ink): the light keeps its
 // shape, but takes on the artist's palette; for Turrell, a soft colour-field wash drifts over
 // everything and the lamps' and stars' light bleeds out into the field.
 vec3 artistGrade(vec3 c, vec2 o, float amt){

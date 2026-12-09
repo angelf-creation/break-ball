@@ -5,7 +5,8 @@ export interface NoiseBuffers {
 }
 
 /** Looping mono noise beds, generated once per AudioContext. */
-export function makeNoiseBuffers(ctx: AudioContext, seconds = 3): NoiseBuffers {
+// long enough (11 s) that no repeating pattern can be heard in a bed, even over an hour
+export function makeNoiseBuffers(ctx: AudioContext, seconds = 11): NoiseBuffers {
   const len = Math.floor(ctx.sampleRate * seconds);
   const fade = Math.floor(ctx.sampleRate * 0.05);
   // generate a little extra so the tail can be crossfaded into the head

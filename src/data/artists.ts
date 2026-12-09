@@ -43,7 +43,7 @@ export const ARTISTS: Artist[] = [
     name: 'Default',
     label: 'Default',
     dates: 'A calming pause, for everyone',
-    palette: ['#b8f46a', '#6ef0c4', '#7f8cff', '#ff4fa8'],
+    palette: ['#6f8bff', '#8f72ff', '#c86bd6', '#ff6e86'], // calm: soft blue, lavender, orchid, rose-red
     form: base,
     history:
       'Break Ball started as a personal animation study that grew over time with one simple goal: making a calming pause accessible to everyone, for free. Whether you’re burned out by screens, job searching, or heavy projects—even if you don’t call it “meditation”—let the sound and kinetic motion help quiet the noise and switch off a stressed brain.',

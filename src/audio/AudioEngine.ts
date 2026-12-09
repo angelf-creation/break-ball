@@ -1,5 +1,5 @@
 import { store } from '../state/store';
-import { MATERIAL_ORDER, type MaterialId } from '../state/types';
+import type { MaterialId } from '../state/types';
 import { breathAt, sessionElapsed } from '../time/breath';
 import { soundLevel } from './level';
 import { makeNoiseBuffers, type NoiseBuffers } from './noise';
@@ -23,7 +23,7 @@ import type { MixLevels } from '../state/types';
 
 /** loudest each mixer channel gets at slider 1 (balances very different sources) */
 const CH_MAX: Record<keyof MixLevels, number> = {
-  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, music: 0.9, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
+  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, fire: 0.6, stream: 0.55, crickets: 0.4, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
 };
 
 const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -71,10 +71,6 @@ export class AudioEngine {
     this.master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
     this.suspendTimer = window.setTimeout(() => {
       if (!this.enabled && ctx.state === 'running') ctx.suspend();
-      if (!this.enabled && this.musicEl) {
-        this.musicEl.pause();
-        if (store.get().musicPlaying) store.set({ musicPlaying: false });
-      }
     }, 1500);
   }
 
@@ -83,63 +79,11 @@ export class AudioEngine {
     if (this.ctx && this.enabled) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.15);
   }
 
-  // ---- the visitor's own song ----
-  private musicFade!: GainNode;
-  private musicEl: HTMLAudioElement | null = null;
-  private musicSrc: MediaElementAudioSourceNode | null = null;
-  private musicUrl = '';
-  private musicStop: number | null = null;
-
-  setMusic(file: Blob | null) {
-    if (this.musicEl) {
-      this.musicEl.pause();
-      this.musicEl.removeAttribute('src');
-    }
-    this.musicSrc?.disconnect();
-    if (this.musicUrl) URL.revokeObjectURL(this.musicUrl);
-    this.musicEl = null;
-    this.musicSrc = null;
-    this.musicUrl = '';
-    if (!file) return;
-    this.musicUrl = URL.createObjectURL(file);
-    this.musicEl = new Audio(this.musicUrl);
-    this.musicEl.loop = true;
-    this.musicEl.preload = 'metadata';
-    this.attachMusic();
-  }
-  private attachMusic() {
-    if (!this.ctx || !this.musicEl || this.musicSrc) return;
-    this.musicSrc = this.ctx.createMediaElementSource(this.musicEl);
-    this.musicSrc.connect(this.musicFade);
-  }
-  rewindMusic() {
-    if (this.musicEl) this.musicEl.currentTime = 0;
-  }
-  /** Eases in over a few seconds and out over about eight; never a hard cut. */
-  async playMusic(on: boolean) {
-    if (this.musicStop) clearTimeout(this.musicStop);
-    this.musicStop = null;
-    const el = this.musicEl;
-    if (on) {
-      if (!el) return;
-      if (!this.ctx) await this.enable();
-      const t = this.ctx!.currentTime;
-      this.musicFade.gain.cancelScheduledValues(t);
-      this.musicFade.gain.setTargetAtTime(1, t, 1.2);
-      el.play().catch(() => store.set({ musicPlaying: false }));
-    } else if (this.ctx && el) {
-      const t = this.ctx.currentTime;
-      this.musicFade.gain.cancelScheduledValues(t);
-      this.musicFade.gain.setTargetAtTime(0, t, 1.8);
-      this.musicStop = window.setTimeout(() => el.pause(), 8000);
-    }
-  }
-
   /** Mixer levels (0..1 each). */
   setMix(levels: MixLevels) {
     this.mix = levels;
     if (!this.ctx) return;
-    if (levels.birdsong > 0) this.ensureRecording('birdsong');
+    (Object.keys(levels) as (keyof MixLevels)[]).forEach((k) => k !== 'orb' && k !== 'breath' && levels[k] > 0 && this.ensureChannel(k));
     const t = this.ctx.currentTime;
     this.ch.forEach((g, k) => g.gain.setTargetAtTime(CH_MAX[k] * levels[k], t, 0.3));
   }
@@ -147,8 +91,50 @@ export class AudioEngine {
   setMaterial(id: MaterialId) {
     if (!this.ctx) return;
     this.currentMaterial = id;
+    this.switchedAt = this.ctx.currentTime;
+    if (!this.layers.has(id)) {
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      g.connect(this.orbBus);
+      this.layers.set(id, g);
+      this.beds.set(id, this.collecting(() => this.buildBed(id, g)));
+    }
     const t = this.ctx.currentTime;
     this.layers.forEach((g, k) => g.gain.setTargetAtTime(k === id ? 1 : 0, t, 0.7));
+  }
+
+  /** a material's running bed: what to stop, and its drive gains, so it can be taken down */
+  private beds = new Map<MaterialId, { stops: (() => void)[]; drives: GainNode[] }>();
+  private switchedAt = 0;
+  private collect: { stops: (() => void)[]; drives: GainNode[] } | null = null;
+  private collecting(f: () => void) {
+    const c = { stops: [] as (() => void)[], drives: [] as GainNode[] };
+    this.collect = c;
+    try {
+      f();
+    } finally {
+      this.collect = null;
+    }
+    return c;
+  }
+  /** take down beds that have faded out (a few seconds after switching away) */
+  private reapBeds() {
+    if (!this.ctx || this.ctx.currentTime - this.switchedAt < 4) return;
+    this.layers.forEach((g, id) => {
+      if (id === this.currentMaterial) return;
+      const bed = this.beds.get(id);
+      bed?.stops.forEach((stop) => {
+        try {
+          stop();
+        } catch {
+          /* already stopped */
+        }
+      });
+      bed?.drives.forEach((d) => this.drives.forEach((list, k) => this.drives.set(k, list.filter((x) => x !== d))));
+      g.disconnect();
+      this.layers.delete(id);
+      this.beds.delete(id);
+    });
   }
 
   /** A named one-shot the scene asks for (e.g. honey: a thread letting go). Silent if the material has none. */
@@ -202,6 +188,7 @@ export class AudioEngine {
     ];
     const out = this.gain(1);
     out.connect(this.bus);
+    window.setTimeout(() => out.disconnect(), 20000); // the gong has rung out by then
     for (const [ratio, level, attack, decay, bloom] of partials) {
       const o = ctx.createOscillator();
       o.type = 'sine';
@@ -244,8 +231,8 @@ export class AudioEngine {
     });
     this.stoppers = [];
     this.layers.clear();
-    if (this.musicStop) clearTimeout(this.musicStop);
-    this.setMusic(null);
+    this.beds.clear();
+    this.unwatch?.();
     this.ctx?.close();
     this.ctx = null;
     this.enabled = false;
@@ -288,20 +275,8 @@ export class AudioEngine {
       return g;
     };
     this.orbBus = mixCh('orb');
-    // music keeps its own sound: it skips the session darkening and the compressor
-    const mg = this.gain(0);
-    this.musicFade = this.gain(0);
-    this.musicFade.connect(mg).connect(this.master);
-    this.ch.set('music', mg);
-    this.attachMusic();
-
-    for (const id of MATERIAL_ORDER) {
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      g.connect(this.orbBus);
-      this.layers.set(id, g);
-      this.buildBed(id, g);
-    }
+    // material beds are built when a material is chosen and taken down once faded out
+    // (see setMaterial / reapBeds): only what is heard is running, so long sessions stay light
 
     // breath cues: a soft filtered air swell that follows the breath rhythm
     this.breathGain = ctx.createGain();
@@ -312,24 +287,80 @@ export class AudioEngine {
     bf.frequency.value = 520;
     bsrc.connect(bf).connect(this.breathGain).connect(mixCh('breath'));
 
-    // nature: real-world filtered-noise processes, so synthesis has no loop seam
-    this.buildRain(mixCh('rain'));
-    this.buildWind(mixCh('wind'));
-    this.buildWaves(mixCh('waves'));
-    // recorded nature (synthesis can't fake birds); loaded only when first turned up
-    mixCh('birdsong');
-    // pure tones (labelled neutrally in the UI: frequency only, no claims)
-    this.osc('sine', 40).connect(mixCh('tone40'));
-    this.osc('sine', 136.1).connect(mixCh('tone136'));
-    // binaural: a slightly different tone in each ear (only works on headphones)
-    const merge = ctx.createChannelMerger(2);
-    this.osc('sine', 200).connect(merge, 0, 0);
-    this.osc('sine', 206).connect(merge, 0, 1);
-    merge.connect(mixCh('binaural'));
+    // every other channel: built the first time its slider is turned up (ensureChannel), so
+    // nothing silent is ever running
+    (['rain', 'wind', 'waves', 'birdsong', 'fire', 'stream', 'crickets', 'tone40', 'tone136', 'binaural'] as const).forEach(mixCh);
 
     if (this.mix) this.setMix(this.mix);
 
+    this.lastTick = ctx.currentTime;
     this.timer = window.setInterval(() => this.tick(), 90);
+    this.watch(ctx);
+  }
+
+  // ---- staying alive through long sessions ----
+  private unwatch: (() => void) | null = null;
+  private resumeAt = 0;
+  /**
+   * The browser or the phone can suspend or interrupt audio (another app's sound, a call, the
+   * screen dimming, the tab going to the background). Whenever we are meant to be playing and
+   * the context is not running, ask for it back: right away, again when the page is visible,
+   * and on the next touch or key (some browsers only allow it from a gesture).
+   */
+  private watch(ctx: AudioContext) {
+    const back = () => this.revive();
+    ctx.onstatechange = back;
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    window.addEventListener('pointerdown', back, true);
+    window.addEventListener('keydown', back, true);
+    this.unwatch = () => {
+      ctx.onstatechange = null;
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('pageshow', back);
+      window.removeEventListener('pointerdown', back, true);
+      window.removeEventListener('keydown', back, true);
+    };
+  }
+  private revive() {
+    const ctx = this.ctx;
+    if (!ctx || !this.enabled || ctx.state === 'running' || ctx.state === 'closed') return;
+    if (performance.now() - this.resumeAt < 800) return;
+    this.resumeAt = performance.now();
+    ctx.resume().then(() => {
+      // pick the level back up smoothly where it was meant to be
+      this.master.gain.cancelScheduledValues(ctx.currentTime);
+      this.master.gain.setTargetAtTime(this.volume, ctx.currentTime, 0.4);
+    }).catch(() => {});
+  }
+
+  // ---- channels built on demand ----
+  private built = new Set<keyof MixLevels>();
+  private ensureChannel(k: keyof MixLevels) {
+    if (this.built.has(k) || !this.ctx) return;
+    this.built.add(k);
+    const out = this.ch.get(k)!;
+    switch (k) {
+      case 'rain': this.buildRain(out); break;
+      case 'wind': this.buildWind(out); break;
+      case 'waves': this.buildWaves(out); break;
+      case 'fire': this.buildFire(out); break;
+      case 'stream': this.buildStream(out); break;
+      case 'crickets': this.buildCrickets(out); break;
+      case 'birdsong': this.built.delete(k); this.ensureRecording('birdsong'); break;
+      // pure tones (labelled neutrally in the UI: frequency only, no claims)
+      case 'tone40': this.osc('sine', 40).connect(out); break;
+      case 'tone136': this.osc('sine', 136.1).connect(out); break;
+      case 'binaural': {
+        // a slightly different tone in each ear (only works on headphones)
+        const merge = this.ctx.createChannelMerger(2);
+        this.osc('sine', 200).connect(merge, 0, 0);
+        this.osc('sine', 206).connect(merge, 0, 1);
+        merge.connect(out);
+        break;
+      }
+      default: break;
+    }
   }
 
   private loop(buf: AudioBuffer): AudioBufferSourceNode {
@@ -340,7 +371,7 @@ export class AudioEngine {
     s.loopStart = 0;
     s.loopEnd = buf.duration;
     s.start(ctx.currentTime, Math.random() * buf.duration);
-    this.stoppers.push(() => s.stop());
+    (this.collect?.stops ?? this.stoppers).push(() => s.stop());
     return s;
   }
 
@@ -350,7 +381,7 @@ export class AudioEngine {
     o.type = type;
     o.frequency.value = f;
     o.start();
-    this.stoppers.push(() => o.stop());
+    (this.collect?.stops ?? this.stoppers).push(() => o.stop());
     return o;
   }
 
@@ -391,6 +422,7 @@ export class AudioEngine {
         const list = this.drives.get(L.follow) ?? [];
         list.push(d);
         this.drives.set(L.follow, list);
+        this.collect?.drives.push(d);
         f.connect(g).connect(d).connect(out);
         return;
       }
@@ -506,7 +538,12 @@ export class AudioEngine {
     const s = store.get();
     if (s.material !== this.currentMaterial) this.setMaterial(s.material);
     const now = ctx.currentTime;
-    const dt = 0.09;
+    // the real time since the last tick: timers slow down in a background tab, so a fixed step
+    // would thin out the sound; clamped, so a long stall never fires a burst of events
+    const dt = Math.min(1, Math.max(0, now - this.lastTick));
+    this.lastTick = now;
+    if (dt <= 0) return;
+    this.reapBeds();
     // ease toward the session pace, like the visuals (pace 0.25 -> calm 1, pace 1 -> calm 0)
     const calmTarget = Math.min(1, Math.max(0, (1 - s.pace) / 0.75));
     this.calm += (calmTarget - this.calm) * (1 - Math.exp(-dt * 0.6));
@@ -534,13 +571,153 @@ export class AudioEngine {
         const dur = rnd(0.004, 0.012);
         this.burst(this.nb.white, ti, dur)
           .connect(this.filter('bandpass', rnd(2500, 7000), 2))
-          .connect(this.env(ti, 0.001, dur, rnd(0.05, 0.16), this.panner(rnd(-0.8, 0.8), this.rainOut)));
+          .connect(this.env(ti, 0.001, dur, rnd(0.05, 0.16), this.oneShot(rnd(-0.8, 0.8), this.rainOut, 1)));
       }
     }
+    if (s.mix.fire > 0.01 && this.built.has('fire')) this.fireEvents(now, dt);
+    if (s.mix.stream > 0.01 && this.built.has('stream')) this.streamEvents(now, dt);
+    if (s.mix.crickets > 0.01 && this.built.has('crickets')) this.cricketEvents(now, dt);
     const active = s.session.id !== 'free' && s.session.startedAt != null;
     const b = active ? breathAt(sessionElapsed(s.session.startedAt), s.breathPreset).value : 0;
     // eases in quickly with the breath, and fades out slowly when the session ends
     this.breathGain.gain.setTargetAtTime(active ? 0.03 + 0.09 * b : 0, now, active ? 0.25 : 1.5);
+  }
+
+  private lastTick = 0;
+
+  /**
+   * The start of a one-shot sound: a panner into dest, disconnected again once the sound is
+   * surely over. Everything a one-shot creates hangs off this panner, so cutting it lets the
+   * whole chain go (some browsers otherwise keep finished nodes alive, and over a 42 or 60
+   * minute session that built up until the audio stuttered).
+   */
+  private oneShot(pan: number, dest: AudioNode, lifeSec: number): StereoPannerNode {
+    const p = this.ctx!.createStereoPanner();
+    p.pan.value = pan;
+    p.connect(dest);
+    window.setTimeout(() => p.disconnect(), (lifeSec + 1) * 1000);
+    return p;
+  }
+
+  // ---- fireplace ----
+  // A real fire is a warm, low roar with a breath to it, a soft hiss from the burning wood,
+  // and crackles: mostly tiny and quick, now and then a bigger pop with a few sparks after,
+  // and rarely a hiss of sap. Kept warm (no harsh top end) so it can run for an hour.
+  private fireHeat = 0.5;
+  private buildFire(out: GainNode) {
+    const warm = this.filter('lowpass', 900, 0.4);
+    warm.connect(out);
+    this.fireOut = warm;
+    const roar = this.loop(this.nb.brown);
+    const rg = this.gain(0.55);
+    this.lfo(rg.gain, 0.13, 0.12);
+    this.lfo(rg.gain, 0.031, 0.1);
+    roar.connect(this.filter('lowpass', 260, 0.5)).connect(rg).connect(out);
+    const hiss = this.loop(this.nb.pink);
+    const hf = this.filter('bandpass', 1100, 0.6);
+    this.lfo(hf.frequency, 0.07, 300);
+    const hg = this.gain(0.035);
+    this.lfo(hg.gain, 0.11, 0.015);
+    hiss.connect(hf).connect(this.filter('lowpass', 4200)).connect(hg).connect(out);
+  }
+  private fireOut: AudioNode | null = null;
+  private fireEvents(now: number, dt: number) {
+    const out = this.fireOut!;
+    // how lively the fire is wanders slowly, so the crackling comes in gentle waves
+    this.fireHeat = Math.min(1, Math.max(0.15, this.fireHeat + (Math.random() - 0.5) * dt * 0.25));
+    const rate = (2 + 6 * this.fireHeat) * dt;
+    let p = Math.random();
+    while (p < rate) {
+      const t = now + Math.random() * dt;
+      const big = Math.random() < 0.05;
+      const n = big ? 3 + Math.floor(Math.random() * 5) : 1;
+      const pan = rnd(-0.5, 0.5);
+      const o = this.oneShot(pan, out, 1);
+      for (let i = 0; i < n; i++) {
+        const ti = t + (i ? i * rnd(0.01, 0.06) : 0);
+        const dur = big && i === 0 ? rnd(0.006, 0.012) : rnd(0.0015, 0.004);
+        // most crackles are faint; loudness spread like a real fire's (many small, few big)
+        const a = (big && i === 0 ? rnd(0.18, 0.3) : 0.12 * Math.pow(Math.random(), 2.2) + 0.01) * (0.6 + 0.4 * this.fireHeat);
+        this.burst(this.nb.white, ti, dur)
+          .connect(this.filter('bandpass', big && i === 0 ? rnd(700, 1400) : rnd(1500, 3800), 1.1))
+          .connect(this.env(ti, 0.0008, dur * 2.5, a, o));
+      }
+      if (big) {
+        // the pop's body: a short, low thump of the wood shifting
+        this.burst(this.nb.brown, t, 0.06).connect(this.filter('lowpass', 220)).connect(this.env(t, 0.004, 0.08, 0.08, o));
+      }
+      p += Math.random();
+    }
+    // now and then a soft hiss of sap
+    if (Math.random() < 0.02 * dt) {
+      const t = now + Math.random() * dt;
+      const d = rnd(0.6, 1.4);
+      this.burst(this.nb.white, t, d).connect(this.filter('bandpass', rnd(2500, 3500), 3)).connect(this.env(t, d * 0.4, d * 0.6, 0.02, this.oneShot(rnd(-0.4, 0.4), out, d + 0.5)));
+    }
+  }
+
+  // ---- a small stream over stones ----
+  private buildStream(out: GainNode) {
+    this.streamOut = out;
+    const s = this.loop(this.nb.pink);
+    const f = this.filter('bandpass', 1300, 0.5);
+    this.lfo(f.frequency, 0.21, 380);
+    this.lfo(f.frequency, 0.53, 160);
+    const g = this.gain(0.4);
+    this.lfo(g.gain, 0.17, 0.12);
+    s.connect(f).connect(this.filter('lowpass', 5000)).connect(g).connect(out);
+    const lo = this.loop(this.nb.brown);
+    lo.connect(this.filter('lowpass', 300)).connect(this.gain(0.25)).connect(out);
+  }
+  private streamOut: AudioNode | null = null;
+  private streamEvents(now: number, dt: number) {
+    // the babble: little bubbling chirps where water tumbles over stones
+    let p = Math.random();
+    const rate = 7 * dt;
+    while (p < rate) {
+      const t = now + Math.random() * dt;
+      const f0 = rnd(380, 1100);
+      const d = rnd(0.03, 0.07);
+      const o = this.ctx!.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f0 * rnd(1.3, 1.8), t + d);
+      o.connect(this.env(t, 0.004, d, rnd(0.015, 0.05), this.oneShot(rnd(-0.6, 0.6), this.streamOut!, 0.5)));
+      o.start(t);
+      o.stop(t + d + 0.05);
+      p += Math.random();
+    }
+  }
+
+  // ---- a summer night, far off: three crickets, each with its own pitch and pace ----
+  private crickets = [0, 1, 2].map((i) => ({ f: 4100 + i * 420, pan: -0.6 + i * 0.6, period: 0.9 + i * 0.27, next: i * 0.31 }));
+  private buildCrickets(out: GainNode) {
+    this.cricketOut = this.filter('lowpass', 5600, 0.5);
+    this.cricketOut.connect(out);
+    // the night air under them
+    const air = this.loop(this.nb.pink);
+    air.connect(this.filter('lowpass', 900)).connect(this.gain(0.06)).connect(out);
+  }
+  private cricketOut: BiquadFilterNode | null = null;
+  private cricketEvents(now: number, dt: number) {
+    for (const c of this.crickets) {
+      c.next -= dt;
+      if (c.next > 0) continue;
+      c.next = c.period * rnd(0.9, 1.15) + (Math.random() < 0.08 ? rnd(1, 4) : 0); // now and then a pause
+      const t = now + 0.02;
+      const o = this.oneShot(c.pan, this.cricketOut!, 0.5);
+      // one chirp: a few quick pulses of a pure high tone
+      const pulses = 3 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < pulses; i++) {
+        const ti = t + i * 0.034;
+        const osc = this.ctx!.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = c.f * rnd(0.995, 1.005);
+        osc.connect(this.env(ti, 0.004, 0.018, 0.12, o));
+        osc.start(ti);
+        osc.stop(ti + 0.04);
+      }
+    }
   }
 
   private env(t: number, a: number, d: number, peak: number, dest: AudioNode): GainNode {
@@ -552,13 +729,6 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
     g.connect(dest);
     return g;
-  }
-
-  private panner(pan: number, dest: AudioNode): AudioNode {
-    const p = this.ctx!.createStereoPanner();
-    p.pan.value = pan;
-    p.connect(dest);
-    return p;
   }
 
   private burst(buf: AudioBuffer, t: number, dur: number): AudioBufferSourceNode {
@@ -576,7 +746,7 @@ export class AudioEngine {
   /** The voice library. Each recipe is generic; materials supply the numbers. */
   private voice(v: VoiceSpec, t: number, amp: number, pan: number, dest: AudioNode, touch: boolean) {
     const ctx = this.ctx!;
-    const out = this.panner(pan, dest);
+    const out = this.oneShot(pan, dest, 9); // no voice lasts longer than a few seconds
     const tw = (pair: [number, number]) => (touch ? pair[0] : pair[1]);
     switch (v.voice) {
       case 'pluck': {

@@ -546,7 +546,7 @@ void main(){
 }`;
 export const iceFrag = /* glsl */ `
 ${RAY}
-uniform vec4 uTouchCrack[4]; // xyz = where it was struck, w = when (paced clock), < 0 unused
+uniform vec4 uTouchCrack[2]; // xyz = where it was struck, w = when (paced clock), < 0 unused (the two newest touches)
 uniform float uClock;
 vec3 hashDir(float i){
   float z = fract(i * 0.618 + 0.13) * 2.0 - 1.0, a = i * 2.399;
@@ -590,10 +590,11 @@ vec4 sheet(vec3 ro, vec3 rd, float t0, float t1, vec3 n, float off, float seed, 
 uniform vec3 uCells[CELLS];
 float h1(float x){ return fract(sin(x * 91.345) * 47453.5453); }
 vec3 warp(vec3 p){
-  // the ice is slowly melting: the edges of the blocks soften and wander
-  float m = uTime * 0.045;
-  return p + (vec3(vn(p * 2.2 + vec3(0.0, m, 0.0)), vn(p * 2.2 + 11.0 - vec3(m, 0.0, 0.0)), vn(p * 2.2 + vec3(23.0, 23.0, 23.0 + m))) - 0.5) * 0.3
-           + (vec3(vn(p * 7.0), vn(p * 7.0 + 5.0), vn(p * 7.0 + 9.0)) - 0.5) * 0.045;
+  // after the photograph: cracks run long and nearly straight between angular shards, with
+  // only a slight kink here and there (a breath of slow drift keeps the ice alive)
+  float m = uTime * 0.03;
+  return p + (vec3(vn(p * 1.6 + vec3(0.0, m, 0.0)), vn(p * 1.6 + 11.0 - vec3(m, 0.0, 0.0)), vn(p * 1.6 + vec3(23.0, 23.0, 23.0 + m))) - 0.5) * 0.07
+           + (vec3(vn(p * 7.0), vn(p * 7.0 + 5.0), vn(p * 7.0 + 9.0)) - 0.5) * 0.012;
 }
 // glassy streaks running along a crack, crossing into folds lower down
 vec2 streaks(vec3 h, vec3 n, float depth, float seed){
@@ -614,14 +615,14 @@ void main(){
   vec3 rp = vec3(P.x * 6.0, P.y * 2.6 + uTime * 0.05, P.z * 6.0);
   vec3 bump = vec3(vn(rp), vn(rp + 4.0), vn(rp + 8.0)) - 0.5;
   bump += 0.4 * (vec3(vn(rp * 2.7), vn(rp * 2.7 + 4.0), vn(rp * 2.7 + 8.0)) - 0.5);
-  vec3 Nb = normalize(Ns + bump * 0.26);
+  vec3 Nb = normalize(Ns + bump * 0.12);
   vec3 rd = refract(rd0, Nb, 0.8);
   float len = max(-2.0 * dot(P, rd), 0.0);
 
-  // ---- body: petrol blue, pale toward the light, almost black in the depths
+  // ---- body: steel blue, pale and frosted toward the light, deep blue-grey in the depths
   float lit = clamp(dot(Ns, normalize(vec3(-0.5, 0.62, 0.6))) * 0.5 + 0.5, 0.0, 1.0);
   float cloud = f3(P * 1.6 + rd * 0.5 + vec3(-uTime * 0.02, uTime * 0.006, 0.0));
-  vec3 deepC = vec3(0.003, 0.028, 0.055), teal = vec3(0.008, 0.125, 0.215), pale = vec3(0.17, 0.4, 0.53);
+  vec3 deepC = vec3(0.008, 0.026, 0.05), teal = vec3(0.045, 0.13, 0.23), pale = vec3(0.25, 0.41, 0.54);
   float tone = lit * 1.35 + (cloud - 0.5) * 0.8 - 0.3 + 0.1 * sin(uTime * 0.35);               // the light inside breathes
   vec3 body = mix(deepC, teal, smoothstep(0.15, 0.6, tone));
   body = mix(body, pale, smoothstep(0.62, 1.15, tone));
@@ -630,14 +631,14 @@ void main(){
 
   // light pooling through the meltwater: tall soft patches drifting sideways
   float pool = f3(vec3(P.x * 3.0 - uTime * 0.05, P.y * 1.3, P.z * 3.0) + bump * 0.7 + rd);
-  col += vec3(0.2, 0.46, 0.58) * smoothstep(0.52, 0.74, pool) * (0.25 + 0.75 * lit) * 0.75;
+  col += vec3(0.24, 0.4, 0.5) * smoothstep(0.52, 0.74, pool) * (0.25 + 0.75 * lit) * 0.6;
 
   // ---- which block is this, and what walls does the ray meet inside?
   vec3 Q = warp(P);
   int cur = 0; float bd = 1e9;
   for (int i = 0; i < CELLS; i++){ vec3 d = Q - uCells[i]; float q = dot(d, d); if (q < bd){ bd = q; cur = i; } }
   // each block takes the light a little differently
-  col *= 0.8 + 0.42 * h1(float(cur) + 2.0);
+  col *= 0.62 + 0.6 * h1(float(cur) + 2.0);
   vec3 ro = Q;
   float through = 1.0;
   vec3 wallSum = vec3(0.0);
@@ -694,12 +695,16 @@ void main(){
   float wide = mix(0.006, 0.075, sq(h1(eid + 3.0))) * (0.15 + 1.5 * vn(P * 2.6 + eid) * vn(P * 7.0 + eid) * 1.6);
   vec2 ss = streaks(P, normalize(en + 1e-4), e1, eid);
   float seam = 1.0 - smoothstep(wide - px, wide + px, e1);
-  float kindS = smoothstep(0.38, 0.62, h1(eid) + (vn(P * 2.4 + eid) - 0.5) * 0.5);
-  vec3 seamC = mix(mix(vec3(0.0, 0.016, 0.042), vec3(0.008, 0.13, 0.22), smoothstep(0.5, 0.85, ss.x)),
-                   mix(vec3(0.1, 0.4, 0.52), vec3(0.66, 0.86, 0.93), smoothstep(0.36, 0.68, ss.x)), kindS);
+  // after the photograph: most cracks are raised ridges of clear glassy ice, white where they
+  // catch the light, with a fine dark line at their core; a few are open and dark
+  float kindS = smoothstep(0.22, 0.45, h1(eid) + (vn(P * 2.4 + eid) - 0.5) * 0.5);
+  vec3 seamC = mix(mix(vec3(0.004, 0.02, 0.045), vec3(0.03, 0.12, 0.2), smoothstep(0.5, 0.85, ss.x)),
+                   mix(vec3(0.3, 0.48, 0.58), vec3(0.8, 0.9, 0.95), smoothstep(0.3, 0.65, ss.x)), kindS);
   col = mix(col, seamC, seam * 0.96);
-  float lip = exp(-sq((e1 - wide) / (0.0035 + px)));
-  col += vec3(0.65, 0.88, 0.96) * lip * (0.05 + 0.24 * smoothstep(0.35, 0.7, vn(P * 6.0 + eid)));
+  float core = exp(-sq(e1 / (wide * 0.18 + px)));
+  col = mix(col, vec3(0.01, 0.04, 0.08), core * kindS * 0.55);
+  float lip = exp(-sq((e1 - wide) / (0.004 + px)));
+  col += vec3(0.75, 0.9, 0.97) * lip * (0.12 + 0.45 * smoothstep(0.3, 0.7, vn(P * 6.0 + eid)));
   // light spilling into the ice beside a white crack, shade beside a dark one
   float near = exp(-e1 * 14.0);
   col = mix(col, col * 0.62, near * (1.0 - kindS) * 0.6);
@@ -716,7 +721,7 @@ void main(){
     vec3 pq = vec3(P.x * sc, P.y * sc * 0.5, P.z * sc) + bump * 0.35 + fk * 7.7 + vec3(0.0, uTime * 0.008, 0.0);
     vec3 pi_ = floor(pq), pf = fract(pq) - 0.5;
     float ph = h31(pi_ + 3.0);
-    if (ph < 0.62) continue;
+    if (ph < 0.86) continue;
     vec3 po = (vec3(h31(pi_ + 1.0), h31(pi_ + 2.0), h31(pi_ + 5.0)) - 0.5) * 0.35;
     vec3 pd = pf - po;
     float rad = (0.16 + 0.12 * h31(pi_ + 8.0)) * (0.8 + 0.28 * sin(uTime * (0.16 + 0.12 * ph) + ph * 40.0));
@@ -732,14 +737,14 @@ void main(){
 
   // ---- where you touched: big new sheets crack out from that point through the ice, then over
   // the next twenty seconds or so the ice heals and they smooth away again
-  for (int i = 0; i < 4; i++){
+  for (int i = 0; i < 2; i++){
     vec4 tc = uTouchCrack[i];
     if (tc.w < 0.0) continue;
     float age = max(uClock - tc.w, 0.0);
     float reach = 1.35 * (1.0 - exp(-age * 1.1));
     float heal = 1.0 - smoothstep(8.0, 22.0, age);
     if (heal <= 0.0) continue;
-    for (int k = 0; k < 3; k++){
+    for (int k = 0; k < 2; k++){   // two sheets per touch: a third made the GPU time out on some devices
       vec3 n = normalize(cross(tc.xyz, hashDir(float(i * 3 + k) + tc.w)) + 0.15 * tc.xyz);
       vec4 sh = sheet(P, rd, 0.0, len, n, dot(n, tc.xyz), float(i) * 3.3 + float(k) * 1.7 + tc.w, reach, tc.xyz);
       vec2 ts = streaks(P + rd * 0.1, n, sh.a, tc.w + float(k));
@@ -752,7 +757,11 @@ void main(){
   float grit = vn(P * 60.0) * 0.55 + vn(P * 130.0) * 0.45;
   float gritAA = 1.0 - smoothstep(0.01, 0.05, px);
   float frost = rime * mix(0.5, smoothstep(0.4, 0.66, grit), gritAA);
-  col = mix(col, vec3(0.36, 0.6, 0.7) * (0.35 + 0.75 * lit), frost * 0.55 * (1.0 - seam * 0.8));
+  col = mix(col, vec3(0.42, 0.58, 0.7) * (0.3 + 0.75 * lit), frost * 0.45 * (1.0 - seam * 0.8));
+  // fine scratches and frost feathers over the faces, as in the photograph
+  vec3 sq3 = P * vec3(38.0, 5.0, 38.0) + vec3(vn(P * 4.0) * 3.0);
+  float scratch = 1.0 - smoothstep(0.0, 0.035 + fwidth(sq3.x) * 0.5, abs(vn(sq3) - 0.5));
+  col += vec3(0.5, 0.66, 0.74) * scratch * smoothstep(0.45, 0.7, vn(P * 2.0 + 30.0)) * 0.16 * gritAA * (1.0 - seam);
   col *= 1.0 - 0.28 * smoothstep(0.6, 0.75, grit) * (1.0 - rime) * gritAA;
   vec3 bq = (P + rd * 0.12) * 15.0, bi = floor(bq), bf = fract(bq) - 0.5;
   if (h31(bi) > 0.9) col += vec3(0.6, 0.85, 0.95) * exp(-dot(bf, bf) * 130.0) * 0.4;
@@ -764,5 +773,5 @@ void main(){
   vec3 Nw = normalize(uGroupRot * normalize(Ns + bump * 0.3 + (grit - 0.5) * 0.08)), V = normalize(cameraPosition - vWorld);
   float nh = clamp(dot(Nw, normalize(normalize(uLightDir) + V)), 0.0, 1.0);
   col += vec3(0.85, 0.96, 1.0) * (pow(nh, 400.0) * 0.4 + pow(nh, 30.0) * 0.04);
-  gl_FragColor = vec4(graded(col * 1.2), uW);
+  gl_FragColor = vec4(graded(col * 1.08), uW);
 }`;

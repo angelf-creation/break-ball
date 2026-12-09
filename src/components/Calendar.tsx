@@ -152,7 +152,10 @@ export function CalendarCard() {
               {day.items.map((e) => (
                 <li key={e.id} className="flex items-baseline justify-between gap-3 rounded-btn bg-white/[0.07] px-3.5 py-2.5">
                   <span className="text-[13px] text-white">
-                    {fmtMin(e.durationSec)} · {sceneName(e.material)}
+                    {e.plannedSec && e.durationSec < e.plannedSec - 30
+                      ? `${fmtMin(e.durationSec)} of ${fmtMin(e.plannedSec)}`
+                      : fmtMin(e.durationSec)}{' '}
+                    · {sceneName(e.material)}
                   </span>
                   <span className="shrink-0 text-[11.5px] text-white/65 tabular-nums">
                     {BREATH_BY_ID[e.breath]?.label ?? e.breath} ·{' '}
