@@ -32,6 +32,7 @@ export function saveBreath(id: BreathPresetId) {
 const LEN_KEY = 'break-ball.length';
 const MIX_KEY = 'break-ball.mix';
 export const COMFORT_KEY = 'break-ball.comfort';
+const MUSIC_KEY = 'break-ball.music-on';
 export const DEFAULT_MIX: MixLevels = {
   orb: 0.8, rain: 0, wind: 0, waves: 0, birdsong: 0, fire: 0, stream: 0, crickets: 0, tone40: 0, tone136: 0, binaural: 0, breath: 0.5,
 };
@@ -52,6 +53,15 @@ function load<T>(key: string, fallback: T, ok: (v: unknown) => boolean): T {
     /* blocked or corrupt: use the default */
   }
   return fallback;
+}
+/** the music toggle, kept for next time; turning music on also turns sound on */
+export function setMusicOn(v: boolean) {
+  try {
+    window.localStorage.setItem(MUSIC_KEY, JSON.stringify(v));
+  } catch {
+    /* ignore */
+  }
+  store.set((s) => ({ musicOn: v, sound: v && !s.sound.enabled ? { ...s.sound, enabled: true } : s.sound }));
 }
 /** comfort mode, kept for next time */
 export function setComfort(v: boolean) {
@@ -92,6 +102,7 @@ const initial: AppState = {
   session: { id: 'free', startedAt: null, durationSec: 0 },
   sound: { enabled: false, volume: 0.6 },
   comfort: typeof window !== 'undefined' ? load<boolean>(COMFORT_KEY, false, (v) => typeof v === 'boolean') : false,
+  musicOn: typeof window !== 'undefined' ? load<boolean>(MUSIC_KEY, false, (v) => typeof v === 'boolean') : false,
   time: { live: true, scrubHour: 12 },
   activeVideo:
     typeof window !== 'undefined' && window.matchMedia(compactQuery).matches ? 'phone' : 'desktop',
@@ -104,7 +115,7 @@ const initial: AppState = {
   breathPreset: typeof window !== 'undefined' ? loadBreath() : DEFAULT_BREATH,
   sessionLength:
     typeof window !== 'undefined'
-      ? load<SessionId>(LEN_KEY, 'm15', (v) => ['m5', 'm15', 'm42', 'm60', 'open'].includes(v as string))
+      ? load<SessionId>(LEN_KEY, 'm15', (v) => ['m5', 'm15', 'm42', 'm60'].includes(v as string))
       : 'm15',
   bloomAt: null,
   notice: null,

@@ -15,7 +15,7 @@ export interface JournalEntry {
   durationSec: number;
   breath: BreathPresetId;
   material: MaterialId | (string & {});
-  /** which session length was chosen ('m5', 'open', ...) */
+  /** which session length was chosen ('m5', 'm42', ...; older entries may say 'open') */
   length?: string;
   /** the chosen length in seconds (0 = open); durationSec is what was actually sat */
   plannedSec?: number;

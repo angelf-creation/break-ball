@@ -2,11 +2,11 @@ export type MaterialId =
   | 'default' | 'glass' | 'jelly' | 'dust' | 'water' | 'powder'
   | 'ice'
   | 'flower' | 'mushroom' | 'root' | 'medusa' | 'pillow'
-  | 'bubble' | 'ferro' | 'sky' | 'frost' | 'honey'
-  | 'snow' | 'starfall' | 'wrap' | 'ink' | 'lava';
+  | 'bubble' | 'ferro' | 'sky' | 'frost'
+  | 'snow' | 'starfall' | 'wrap' | 'ink';
 export type PatternId = 'opcell' | 'moire' | 'cymatic' | 'ganzfeld';
 export type ArtistId = 'default' | 'turrell' | 'janssens' | 'cruzdiez' | 'eliasson' | 'pashgian' | 'corse';
-export type SessionId = 'free' | 'm5' | 'm15' | 'm42' | 'm60' | 'open';
+export type SessionId = 'free' | 'm5' | 'm15' | 'm42' | 'm60';
 import type { BreathPresetId } from '../time/breath';
 
 /**
@@ -17,7 +17,7 @@ export type AppMode = 'session' | 'play';
 export type VideoKind = 'desktop' | 'phone';
 
 export const MATERIAL_ORDER: MaterialId[] = [
-  'default', 'glass', 'bubble', 'honey', 'ink', 'lava', 'jelly', 'dust', 'sky', 'water', 'ferro', 'powder',
+  'default', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'sky', 'water', 'ferro', 'powder',
   'ice', 'frost', 'snow', 'starfall',
   'flower', 'mushroom', 'root', 'medusa', 'pillow', 'wrap',
 ];
@@ -39,6 +39,8 @@ export interface AppState {
   sound: { enabled: boolean; volume: number };
   /** gentler motion and less glow; persisted */
   comfort: boolean;
+  /** the music toggle: soft Christmas music (synthesised), persisted */
+  musicOn: boolean;
   time: { live: boolean; scrubHour: number };
   /** chosen from the viewport (phone on narrow/touch screens); not a user setting */
   activeVideo: VideoKind;

@@ -69,16 +69,12 @@ export interface GeneratorMix {
   sky: number;
   /** frost ferns growing over a sunlit window */
   frost: number;
-  /** Honey: clear honey, coiling folds, rising air bubbles, sticky threads */
-  honey: number;
-  /** Snowfall: a lamplit night street in perspective, powder snow in slow curtains (night backdrop) */
-  snow: number;
+  /** Winter Globe: a snow globe modelled in 3D (scene/snowGlobe.ts) */
+  globe: number;
   /** Starfall: a deep-blue glass sky of stars, with falling stars (night backdrop) */
   stars: number;
   /** Ink: black ink sinking and curling through clear water, on white (a simulated ink field) */
   ink: number;
-  /** Lava Lamp: a glass ball of clear liquid, ray-marched wax blobs lit from below, rising and sinking */
-  lava: number;
   /** Bubble Wrap: the ball wrapped in bubble wrap; every bubble pops and slowly refills */
   wrap: number;
 }
@@ -86,7 +82,7 @@ export interface GeneratorMix {
 export const NONE: GeneratorMix = {
   origin: 0, refract: 0, absorb: 0, clarity: 0, caustic: 0,
   film: 0, root: 0, petal: 0, gill: 0, sss: 0, nebula: 0, crack: 0, matte: 0, emit: 0, specks: 0, dust: 0, soft: 0,
-  bubble: 0, ferro: 0, sky: 0, frost: 0, honey: 0, snow: 0, stars: 0, ink: 0, wrap: 0, lava: 0,
+  bubble: 0, ferro: 0, sky: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0,
 };
 export const GEN_KEYS = Object.keys(NONE) as (keyof GeneratorMix)[];
 
@@ -182,31 +178,6 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    // liquid gold: clear honey held up to the light, folding on itself, air bubbles rising slowly
-    id: 'honey', label: 'Honey', hint: 'Clear golden honey; drag to pull sticky threads, touch to let bubbles rise', group: 'glass', sessionSafe: true,
-    swatch: 'radial-gradient(circle at 40% 35%,#fff3b0,#ffc22e 35%,#d97a06 70%,#5a2402)',
-    gen: { ...NONE, honey: 1 },
-    physics: { rippleK: 4, rippleSpeed: 0.14, rippleDecay: 0.7, rippleAmp: 0.028, jelly: 0.9, fluid: 0.55, spring: 6 },
-    sound: {
-      // thick and slow: a low, warm stir; dragging is a soft wet suction
-      bed: [
-        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 320 }, gain: 0.022, lfo: { target: 'gain', rate: 0.03, depth: 0.007 } },
-        { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 230, q: 1 }, gain: 0.008, lfo: { target: 'freq', rate: 0.05, depth: 40 } },
-      ],
-      event: { voice: 'swell', color: 'brown', dur: [0.35, 0.6], sweep: [150, 420, 160], amp: 0.06 },
-      // ambient sounds come from the scene: bubbles reaching the surface
-      rate: 0.0001,
-      cues: {
-        // a thread letting go: a few slow, sticky clicks
-        tack: { voice: 'crackle', ticks: [3, 2], spread: 0.04, band: [260, 560], q: 2.5, settle: 0, amp: 0.03, gap: [0.05, 0.12] },
-        // a bubble reaching the surface: a low, muffled blup
-        blup: { voice: 'gloop', range: [150, 210], rise: 1.6, dur: [0.26, 0.3], count: [1, 1], squelch: 0.5, amp: 0.06 },
-        // a heavy pull: a faint low creak
-        creak: { voice: 'crackle', ticks: [22, 14], spread: 0, band: [150, 320], q: 6, settle: 0, amp: 0.016, gap: [0.018, 0.03] },
-      },
-    },
-  },
-  {
     // black ink falling through clear water: plumes rolling into vortex rings, fine tendrils, grey veils
     id: 'ink', label: 'Ink', hint: 'Black ink sinking through clear water; tap to drop more, drag to stir', group: 'glass', sessionSafe: true,
     swatch: 'radial-gradient(circle at 50% 35%,#111,#444 30%,#cfcfcf 60%,#f4f4f4)',
@@ -223,29 +194,6 @@ export const MATERIALS: MaterialPreset[] = [
       cues: {
         // a drop entering: a soft, muffled plip
         plip: { voice: 'gloop', range: [320, 480], rise: 1.5, dur: [0.09, 0.11], count: [1, 1], squelch: 0.2, amp: 0.035 },
-      },
-    },
-  },
-  {
-    // a lava lamp in a glass ball: soft wax lit from below, rising, necking, sinking; bubbles drifting up
-    id: 'lava', label: 'Lava Lamp', hint: 'Soft wax rising and sinking in a glass ball; touch to warm it, tap for bubbles', group: 'glass', sessionSafe: true,
-    swatch: 'radial-gradient(circle at 45% 60%,#ffd25a,#ff7a14 30%,#c22a06 55%,#3a1606 85%)',
-    gen: { ...NONE, lava: 1, matte: 1 },
-    physics: { rippleK: 6, rippleSpeed: 0.2, rippleDecay: 2, rippleAmp: 0.003, jelly: 0.05, fluid: 0 },
-    sound: {
-      // a warm, low liquid hum
-      bed: [
-        { kind: 'tones', wave: 'sine', freqs: [155.56, 156.2, 233.08], levels: [1, 1, 0.25], filter: { type: 'lowpass', freq: 400 }, gain: 0.014, swell: { rate: 0.03, depth: 0.3 } },
-        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 320 }, gain: 0.016, lfo: { target: 'gain', rate: 0.04, depth: 0.005 } },
-      ],
-      // touching: a soft movement of warm water
-      event: { voice: 'swell', color: 'brown', dur: [0.8, 1.2], sweep: [150, 420, 160], amp: 0.035 },
-      rate: 0.0001,
-      cues: {
-        // blobs meeting or pinching apart: a very soft, slow bloop
-        merge: { voice: 'gloop', range: [150, 200], rise: 1.4, dur: [0.5, 0.6], count: [1, 1], squelch: 0.4, amp: 0.045 },
-        // a bubble reaching the surface: tiny and soft
-        blup: { voice: 'gloop', range: [380, 560], rise: 1.3, dur: [0.07, 0.09], count: [1, 1], squelch: 0.15, amp: 0.02 },
       },
     },
   },
@@ -376,8 +324,8 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    // looking up on a fine day: real scattering, the sun where it is now, cumulus building and dissolving
-    id: 'sky', label: 'Sky', hint: 'The sky above you right now, clouds drifting; touch and a breeze curls the wisps', group: 'atmosphere', sessionSafe: true,
+    // a real sky in a glass ball: three.js's Preetham sky, ray-marched 3D cumulus, the sun where it is now (scene/skyBall.ts)
+    id: 'sky', label: 'Sky', hint: 'The sky above you right now, with real 3D clouds; drag for a breeze, hold to clear the sun', group: 'atmosphere', sessionSafe: true,
     swatch: 'linear-gradient(170deg,#2b6fd1,#7db8ea 55%,#f4f1ea 80%)',
     gen: { ...NONE, sky: 1, matte: 1 },
     physics: { rippleK: 6, rippleSpeed: 0.25, rippleDecay: 1.4, rippleAmp: 0.004, jelly: 0.06, fluid: 0.08 },
@@ -407,20 +355,19 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    // a still winter night: soft snow falling slowly past a lamplit street, nothing hurried
-    id: 'snow', label: 'Snowfall', hint: 'Soft snow falling past a lamplit street; touch and the flakes swirl round your finger', group: 'atmosphere', sessionSafe: true,
-    swatch: 'radial-gradient(circle at 50% 42%,#ffe6c2,#c98d55 16%,#2a2a36 48%,#07080d)',
-    gen: { ...NONE, snow: 1, matte: 1 },
+    // a Christmas snow globe: glass over a tiny winter world with a lit Christmas tree; drag or tap to shake it
+    id: 'snow', label: 'Winter Globe', hint: 'A Christmas snow globe; drag to turn and shake it, and watch the snow swirl and settle', group: 'atmosphere', sessionSafe: true,
+    swatch: 'radial-gradient(circle at 50% 40%,#ffffff,#cfe0f5 30%,#3d6aa8 60%,#2a1a12 88%)',
+    gen: { ...NONE, globe: 1 },
     physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },
     sound: {
-      // the hush of falling snow: everything muffled, a faint soft air, nothing more
+      // a hushed winter room; shaking it, a faint glassy tinkle of the snow inside
       bed: [
-        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 380, q: 0.3 }, gain: 0.024, lfo: { target: 'gain', rate: 0.03, depth: 0.006 } },
-        { kind: 'noise', color: 'pink', filter: { type: 'lowpass', freq: 520, q: 0.3 }, gain: 0.008, lfo: { target: 'gain', rate: 0.05, depth: 0.003 } },
+        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 360, q: 0.3 }, gain: 0.018, lfo: { target: 'gain', rate: 0.03, depth: 0.005 } },
+        { kind: 'noise', color: 'pink', filter: { type: 'lowpass', freq: 500, q: 0.3 }, gain: 0.006 },
       ],
-      // the glints: a very faint glassy shimmer, rarely
-      event: { voice: 'sparkle', notes: [587.33, 659.25, 783.99, 880, 1046.5], count: [3, 2], gap: 0.1, decay: 0.6, amp: 0.005 },
-      rate: 0.06,
+      event: { voice: 'sparkle', notes: [659.25, 783.99, 880, 1046.5, 1174.66, 1318.51], count: [6, 3], gap: 0.07, decay: 0.8, amp: 0.012 },
+      rate: 0.03,
     },
   },
   {

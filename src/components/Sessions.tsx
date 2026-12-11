@@ -41,7 +41,7 @@ export function Sessions() {
       </div>
       <div>
         <Label className="mb-2.5">Length · minutes</Label>
-        <div role="radiogroup" aria-label="Session length" className="grid grid-cols-[1fr_1fr_1fr_1fr_1.5fr] gap-1">
+        <div role="radiogroup" aria-label="Session length" className="grid grid-cols-4 gap-1">
           {TIMED.map((x) => (
             <Option
               key={x.id}

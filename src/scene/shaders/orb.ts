@@ -54,16 +54,9 @@ uniform float uGrowFade;    // root: fades the old network before the next one s
 uniform float uSss;     // pure subsurface (marshmallow)
 uniform float uCreature; // 0..1: the skin gives way to a modelled scene (scene/creatures)
 uniform float uBubble;  // soap bubble film
-uniform float uHoney;   // Honey
-uniform vec4 uHoneyBub[8]; // rising bubbles (Honey, Lava Lamp): xy = where (view disc), z = radius, w = when (uHoneyT), < 0 unused
-uniform float uHoneyT;     // their clock
-uniform vec2 uJelly;       // the body's wobble (soft materials): what's inside sways with it
-uniform float uLava;      // Lava Lamp
-uniform float uSnow;    // Snowfall
 uniform float uStars;   // Starfall
 uniform mat3 uSkyRot;   // the slow turn of the sky
 uniform float uFerroLook; // ferrofluid: black mirror
-uniform float uSky;     // daytime sky
 uniform float uInk;     // ink in water
 uniform float uFrost;   // frost on a window
 uniform sampler2D uFrostTex; // R = arrival order, G = coverage, B = brightness of the crystal
@@ -461,186 +454,8 @@ vec3 refrSource(vec2 q){
 }
 
 
-#ifdef G_SNOW
-float fbm2s(vec2 p){ return 0.66 * snoise(p) + 0.34 * snoise(p * 2.1 + 17.1); }
-
-// ---------- Snowfall ----------
-// ~2700 K tungsten in linear light: warm white, not the orange of sodium lamps
-const vec3 LAMP_C = vec3(1.0, 0.52, 0.19);
-
-// A cosy snowy street at night, in true perspective, seen inside the orb (s = position relative
-// to the vanishing point, in units of the view's height). Night-blue and quiet: the road runs
-// away into fog between dark houses, one street lamp lights it, its glow hanging in the fog
-// and pooling warm on the snow. glow returns how much lamp light is in the air here.
-vec3 snowStreet(vec2 s, out float glow){
-  const float f = 0.9;      // focal length, in screen heights
-  const float ch = 1.7;     // eye height, metres
-  vec3 fogC = vec3(0.006, 0.009, 0.02);
-  // the sky: barely there, a deep night blue
-  vec3 col = mix(vec3(0.008, 0.012, 0.026), vec3(0.002, 0.003, 0.009), smoothstep(0.0, 0.45, s.y));
-  float Zs = 200.0;
-  // house fronts down both sides, a few warm windows
-  float side = s.x >= 0.0 ? 1.0 : -1.0;
-  float Zw = 8.5 * f / max(abs(s.x), 1e-4);
-  float Yw = ch + s.y * Zw / f;
-  float seg = floor(Zw / 9.0 + (side > 0.0 ? 0.0 : 0.5));
-  float Hb = 7.0 + 9.0 * hash12(vec2(seg, side * 3.0));
-  if (Yw > 0.0 && Yw < Hb && Zw < 200.0){
-    Zs = Zw;
-    vec2 wc = floor(vec2(Zw / 2.6, Yw / 2.8));
-    vec2 wf = fract(vec2(Zw / 2.6, Yw / 2.8));
-    float lit = step(0.86, hash12(wc + side * 17.0));
-    float pane = step(0.25, wf.x) * step(wf.x, 0.75) * step(2.0, Yw);
-    float win = lit * pane * step(0.3, wf.y) * step(wf.y, 0.8);
-    col = vec3(0.0016, 0.002, 0.004) + vec3(1.0, 0.6, 0.25) * win * (0.012 + 0.01 * hash12(wc + 5.0));
-    col += vec3(0.008, 0.011, 0.02) * smoothstep(0.12, 0.0, wf.y) * pane;            // snow on the sills
-    col += vec3(0.014, 0.018, 0.03) * smoothstep(Hb - 0.25, Hb, Yw);                  // snow along the roof edge
-  }
-  // the ground: snow on the road and pavements, tyre tracks, the lamp's warm pool
-  if (s.y < 0.0){
-    float Zg = ch * f / -s.y;
-    if (Zg < Zs){
-      Zs = Zg;
-      float X = s.x * Zg / f;
-      vec3 g = vec3(0.009, 0.012, 0.022);
-      float tracks = exp(-sq((abs(X) - 1.3) / 0.28)) + 0.6 * exp(-sq((abs(X) - 2.9) / 0.3));
-      g *= 1.0 - 0.3 * tracks * step(abs(X), 4.0);
-      g *= 0.9 + 0.1 * snoise(vec2(X * 3.0, Zg * 0.8));
-      g += vec3(0.006, 0.008, 0.014) * smoothstep(0.15, 0.0, abs(abs(X) - 4.1));
-      g += LAMP_C * 0.22 / pow(1.0 + (sq(X - 3.6) + sq(Zg - 9.0)) / 7.0, 1.6);
-      col = g;
-    }
-  }
-  col = mix(col, fogC, 1.0 - exp(-Zs / 30.0));
-  // the one lamp: its post, its head, and its light hanging in the snowy air
-  const float LZ = 9.0, LX = 4.6;
-  float sx = LX * f / LZ, sy = (5.3 - ch) * f / LZ, gy = -ch * f / LZ;
-  if (abs(s.x - sx) < 0.07 * f / LZ && s.y > gy && s.y < sy) col = vec3(0.002, 0.0025, 0.004) + LAMP_C * 0.03 * exp(-(sy - s.y) / 0.25);
-  vec2 hd = s - vec2(sx - 0.4 * f / LZ, sy);
-  float r0 = 0.24 * f / LZ;
-  float dd = length(hd) / r0;
-  glow = exp(-dd * dd) * 1.4 + 0.3 * exp(-dd * 0.5) + 0.08 * exp(-dd * 0.12);
-  // a soft cone of light falling from it through the fog
-  float below = sy - s.y;
-  float cone = smoothstep(0.0, 0.05, below) * (1.0 - smoothstep(r0 * 0.6 + below * 0.55, r0 * 1.4 + below * 0.9, abs(hd.x)));
-  glow += cone * 0.1 * exp(-below * 1.5) * step(gy, s.y);
-  col += LAMP_C * glow * 0.4;
-  return col;
-}
-
-// Gentle snowfall on a still night, in orb radii around the orb (o): soft flakes floating
-// down slowly, each rocking gently from side to side; big out-of-focus flakes close by, sharp
-// ones in the middle, tiny ones far off. Flakes passing the lamp catch its light and now and
-// then glint softly. A drag nudges the air for a while (uSnowWind). glow = lamp light here.
-vec3 snowfall(vec2 o, float glow){
-  float t = uFieldTime;
-  // the finger stirs the air: flakes near it are carried round, then drift on
-  vec2 sw = o - uSwirl.xy;
-  float swA = uSwirl.z * exp(-dot(sw, sw) / 0.12);
-  float cs = cos(swA), sn = sin(swA);
-  o = uSwirl.xy + mat2(cs, -sn, sn, cs) * sw;
-  vec3 lit = vec3(0.024, 0.032, 0.052) + LAMP_C * glow * 2.0;
-  vec3 c = vec3(0.0);
-  for (int i = 0; i < 4; i++){
-    float fi = float(i);
-    // 0 near and out of focus, 1 mid and sharp, 2 small, 3 far away
-    float cells = i == 0 ? 1.5 : i == 1 ? 4.0 : i == 2 ? 9.0 : 18.0;
-    float fall = i == 0 ? 0.06 : i == 1 ? 0.045 : i == 2 ? 0.03 : 0.02;
-    float size = i == 0 ? 0.1 : i == 1 ? 0.02 : i == 2 ? 0.009 : 0.005;
-    float soft = i == 0 ? 0.9 : i == 1 ? 0.45 : 0.55;
-    float lev = i == 0 ? 0.14 : i == 1 ? 0.7 : i == 2 ? 0.55 : 0.38;
-    float dens = i == 0 ? 0.88 : i == 1 ? 0.62 : i == 2 ? 0.55 : 0.5;
-    float depth = i == 0 ? 1.6 : i == 1 ? 1.0 : i == 2 ? 0.7 : 0.45;
-    vec2 q = o * cells;
-    q.y += t * fall * cells;
-    q.x -= uSnowWind.x * depth * cells;
-    vec2 cell = floor(q);
-    float h = hash12(cell + fi * 31.0);
-    vec2 ce = vec2(0.5) + 0.5 * (hash22(cell + fi * 7.0) - 0.5);
-    ce.x += 0.12 * sin(t * (0.22 + h * 0.3) + h * 30.0);           // rocking slowly as it falls
-    vec2 fv = (fract(q) - ce) / cells;
-    float dd = length(fv);
-    float fl = (1.0 - smoothstep(size * (1.0 - soft), size, dd)) * step(dens, h);
-    // a soft glint as the flake turns in the light
-    float glint = pow(max(sin(t * (0.6 + 1.2 * fract(h * 13.0)) + h * 90.0), 0.0), 60.0) * step(1.0, fi) * (0.3 + 2.0 * glow);
-    c += lit * fl * lev * (0.55 + 0.45 * fract(h * 17.0)) * (1.0 + 2.0 * glint);
-  }
-  // a faint softness in the air
-  float hz = smoothstep(0.2, 0.95, 0.5 + 0.6 * fbm2s(vec2(o.x * 0.4, o.y * 0.25 + t * 0.015)));
-  c += (vec3(0.003, 0.0045, 0.008) + LAMP_C * glow * 0.12) * hz;
-  return c;
-}
-
-#endif
-#ifdef G_LAVA
-uniform vec4 uBlobs[6];   // the lava: xyz = centre (object space, bowl radius 1), w = radius
-uniform vec4 uBlobS[6];   // xyz = the direction it is stretched along, w = how far (1 = round)
-uniform vec3 uCamObj;     // the camera in the bowl's own space
-float sminL(float a, float b, float k){
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-float lavaSdf(vec3 q){
-  float d = q.y + 0.74 + 0.025 * sin(q.x * 6.0 + uTime * 0.2) * cos(q.z * 5.0);  // the warm pool on the bottom
-  for (int i = 0; i < 6; i++){
-    vec4 b = uBlobs[i];
-    if (b.w <= 0.0) continue;
-    vec3 e = q - b.xyz;
-    vec3 sd = uBlobS[i].xyz;
-    float al = dot(e, sd);
-    e -= sd * al * (1.0 - 1.0 / uBlobS[i].w);                         // stretched into a neck along its motion
-    d = sminL(d, length(e) - b.w, 0.2);      // wide joins: thick waxy necks
-  }
-  return d;
-}
-vec3 lavaNormal(vec3 q){
-  const vec2 k = vec2(1.0, -1.0) * 0.004;
-  return normalize(k.xyy * lavaSdf(q + k.xyy) + k.yyx * lavaSdf(q + k.yyx) + k.yxy * lavaSdf(q + k.yxy) + k.xxx * lavaSdf(q + k.xxx));
-}
-#endif
 #ifdef G_INK
 uniform sampler2D uInkTex; // the simulated ink (R = how much), uv across the orb
-#endif
-#ifdef G_SKY
-uniform vec4 uSun; // xyz = the sun's direction in the sky ball (y up), w = its elevation / 90 deg
-uniform vec4 uSkyTrail[6]; // where a drag parted the clouds: xy = point (orb radii), z = how much (fades)
-uniform float uSunBoost;   // a held touch: clouds clear from the sun and its glow spreads
-// sunlight after its path through the air: white high up, gold and then red near the horizon
-vec3 sunLight(vec3 sd){
-  vec3 bR = vec3(0.2, 0.45, 1.0);
-  float massS = 1.0 / (max(sd.y, 0.0) + 0.045);
-  return exp(-(bR * 0.13 + 0.04) * massS) * 1.1 * smoothstep(-0.12, 0.03, sd.y);
-}
-// single scattering, after Rayleigh (blue, both ways round the sky) and Mie (haze round the sun)
-vec3 skyScatter(vec3 d, vec3 sd){
-  vec3 bR = vec3(0.2, 0.45, 1.0);
-  float bM = 0.12;
-  float h = d.y;
-  float mass = 1.0 / (max(h, 0.0) + 0.09);
-  float mu = dot(d, sd);
-  float pR = 0.75 * (1.0 + mu * mu);
-  float g = 0.78;
-  float pM = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.05;
-  vec3 sunC = sunLight(sd);
-  vec3 sc = sunC * (bR * pR + bM * pM) / (bR + bM) * (1.0 - exp(-(bR + bM) * mass * 0.22)) * 0.75;
-  sc = mix(sc, sc * vec3(0.62, 0.82, 1.2), smoothstep(0.15, 0.8, h));   // deeper blue overhead
-  // twilight: a violet-blue sky, the pink band opposite the sun
-  float dusk = exp(-sq((sd.y + 0.04) / 0.1));
-  sc += dusk * (vec3(0.12, 0.08, 0.2) * smoothstep(0.6, -0.2, h) + vec3(0.3, 0.12, 0.18) * exp(-sq((h - 0.15) / 0.15)) * smoothstep(0.2, -0.6, mu));
-  return sc;
-}
-#endif
-#if defined(G_HONEY) || defined(G_LAVA)
-// An air bubble in honey: clearer and lighter inside, a dark ring where its edge bends the light
-// away, a bright point of the window on top and light focused into a crescent below.
-// q = position inside the bubble (radius 1), bd = its length, hc = the honey around it.
-vec3 honeyBubble(vec2 q, float bd, vec3 hc){
-  vec3 c = hc * 1.18 + vec3(0.16, 0.1, 0.03);
-  c = mix(c, hc * 0.3, smoothstep(0.55, 0.95, bd));
-  c += vec3(1.0, 0.97, 0.9) * exp(-dot(q - vec2(-0.32, 0.42), q - vec2(-0.32, 0.42)) / 0.03) * 0.9;
-  c += vec3(1.0, 0.82, 0.4) * exp(-sq((length(q - vec2(0.0, 0.25)) - 0.62) / 0.1)) * smoothstep(0.1, -0.5, q.y) * 0.45;
-  return c;
-}
 #endif
 #ifdef G_BUBBLE
 uniform vec4 uOilTouch[4]; // xyz = where the film was touched (object space), w = when (uTime), < 0 unused
@@ -711,8 +526,7 @@ void main(){
     backA = mix(backA, aB, uBubble);
   }
 #endif
-  backA *= 1.0 - max(uSnow, uStars);
-  backA *= 1.0 - 0.85 * uLava;
+  backA *= 1.0 - uStars;
   gl_FragColor = vec4(max(bc, 0.0), backA);
   return;
 #endif
@@ -918,108 +732,7 @@ void main(){
   }
 #endif
 
-  // ---- Honey: clear honey held up to the light ----
-  // Transparent and glossy, not creamy: a warm light shines through it from behind, deepening
-  // to amber where the path is long. A stream folds onto itself in slow coils, and small air
-  // bubbles hang in it, rising very slowly (a touch lets more go).
-#ifdef G_HONEY
-  if (uHoney > 0.002){
-    float th = uTime * 0.03;
-    // the light it is held up to, seen through the ball: inverted and pulled by the lens
-    vec2 lp = -p * 0.75 + dN * 0.8 + uJelly * 0.5;
-    float backL = 0.35 + 1.0 * exp(-dot(lp - vec2(-0.18, 0.28), lp - vec2(-0.18, 0.28)) / 0.35);
-    // Beer-Lambert: blue goes first, then green; clear gold in the middle, amber where it is deep
-    vec3 sigma = vec3(0.1, 0.9, 3.6);
-    // toward the rim the light inside is bent away from you: longer paths, deep amber to brown
-    float rimD = smoothstep(0.45, 1.0, r);
-    float path = 0.22 + 1.1 * T + 1.6 * rimD * rimD;
-    // the stream landing and coiling, seen a little from the side: a rope laid in a turning spiral
-    vec2 jw = uJelly * 0.9;                                           // everything inside sways with the wobble
-    vec2 cc = vec2(0.06 * sin(th * 0.9), -0.3 + 0.04 * cos(th * 0.7)) + jw;
-    vec2 dq = (p - cc) * vec2(1.0, 1.7);
-    dq += 0.03 * vec2(snoise(dq * 5.0 + th), snoise(dq * 5.0 + 4.0 - th));   // the rope is never laid perfectly
-    float rr = length(dq), aa = atan(dq.y, dq.x);
-    float pitch = 0.075;
-    float spiral = fract((rr - (aa + th * 2.0) / 6.2831853 * pitch) / pitch);
-    float coilZone = 1.0 - smoothstep(0.22, 0.4, rr);
-    float rope = (1.0 - smoothstep(0.16, 0.36, abs(spiral - 0.5))) * coilZone;
-    float ropeEdge = (smoothstep(0.24, 0.36, abs(spiral - 0.5)) - smoothstep(0.38, 0.48, abs(spiral - 0.5))) * coilZone;
-    // the stream itself falling from above, swaying slowly, thicker at the top
-    float sx = cc.x + 0.025 * sin(p.y * 3.5 + th * 1.4);
-    float sw = 0.035 + 0.025 * clamp(p.y - cc.y, 0.0, 1.0);
-    float stream = (1.0 - smoothstep(sw * 0.6, sw, abs(p.x - sx))) * smoothstep(cc.y - 0.02, cc.y + 0.08, p.y);
-    // slower folds through the rest of the body: faint lines where the honey has folded over
-    vec2 fq = vec2(p.x * 1.4 + 0.3 * fbm2(vec2(p.y * 1.3, th * 0.6)), p.y * 0.6 + th * 0.3);
-    float fold = smoothstep(0.85, 1.0, sin(fq.x * 8.0 + 2.2 * fbm2(fq * 1.5)) * 0.5 + 0.5) * (1.0 - coilZone);
-    path += 0.12 * (rope + stream) - 0.05 * fold;
-    vec3 trans = exp(-sigma * path);
-    vec3 hc = vec3(1.0, 0.9, 0.7) * backL * trans * 1.5;
-    hc += vec3(0.22, 0.06, 0.005) * (1.0 - trans.g) * 0.35;            // light scattered inside keeps the deep parts warm
-    hc *= 1.0 - 0.7 * rimD * rimD;
-    hc *= 1.0 + 0.1 * rope + 0.12 * stream + 0.05 * fold;               // folds gather a little light
-    hc *= 1.0 - 0.12 * ropeEdge;                                         // and bend it away at their edges
-    // air bubbles
-    float bubK = 0.0; vec3 bubC = vec3(0.0);
-    // many tiny ones and a few bigger, hanging almost still, drifting up
-    for (int k = 0; k < 2; k++){
-      float K = k == 0 ? 16.0 : 6.5;
-      vec2 bq = (p - jw * (k == 0 ? 0.7 : 1.0)) * K + vec2(0.0, -uTime * (k == 0 ? 0.05 : 0.07));
-      vec2 cell = floor(bq);
-      float h = hash12(cell + float(k) * 13.0);
-      vec2 o2 = fract(bq) - 0.5 - 0.5 * (hash22(cell + 3.0 + float(k)) - 0.5);
-      float br = (k == 0 ? 0.09 : 0.16) * (0.6 + 0.5 * fract(h * 7.0));
-      float bd = length(o2) / br;
-      float on = step(k == 0 ? 0.9 : 0.94, h) * (1.0 - smoothstep(0.75, 0.95, r));
-      float inside = (1.0 - smoothstep(0.88, 1.0, bd)) * on;
-      bubK = max(bubK, inside);
-      bubC += inside * honeyBubble(o2 / br, bd, hc);
-    }
-    // bubbles a touch released (and now and then one from the bottom), rising slowly
-    for (int i = 0; i < 8; i++){
-      vec4 hb = uHoneyBub[i];
-      if (hb.w < 0.0) continue;
-      float age = uHoneyT - hb.w;
-      float rad = hb.z * smoothstep(0.0, 0.9, age);
-      vec2 bp = hb.xy + vec2(0.015 * sin(age * 0.5 + hb.w * 7.0), (0.012 + 6.0 * hb.z * hb.z) * age) + jw;
-      float fade = 1.0 - smoothstep(0.86, 0.93, length(bp));
-      vec2 o2 = p - bp;
-      float bd = length(o2) / max(rad, 1e-3);
-      float inside = (1.0 - smoothstep(0.9, 1.0, bd)) * fade;
-      bubC = mix(bubC, honeyBubble(o2 / max(rad, 1e-3), bd, hc), inside);
-      bubK = max(bubK, inside);
-    }
-    hc = mix(hc, bubC / max(bubK, 1e-3), clamp(bubK, 0.0, 1.0));
-    // warm light glowing through the thin rim, and from behind
-    float back = pow(clamp(dot(-N, L) * 0.5 + 0.5, 0.0, 1.0), 2.0);
-    emission += vec3(1.0, 0.62, 0.14) * (0.04 + 0.3 * back * (1.0 - T) * (1.0 - T) + 0.06 * stream) * uHoney;
-    hc *= 0.85 + 0.25 * ((dot(N, L) + 0.6) / 1.6);
-    // glossy: the room in the surface and crisp highlights
-    vec3 E = mix(env(refl), vec3(lum(env(refl))), 0.5);
-    hc += E * vec3(1.0, 0.78, 0.42) * (0.03 + 0.45 * fres) + vec3(1.0, 0.95, 0.85) * (2.4 * pow(NdH, 900.0) + 0.14 * pow(NdH, 60.0));
-    body = mix(body, hc, uHoney);
-  }
-#endif
 
-  // ---- Snowfall: a still snowy night held in the ball ----
-  // A lamplit street in perspective inside the glass, soft snow falling slowly past it, a rim
-  // of cold reflections, a faint point of lamplight and a cap of snow settled on top.
-#ifdef G_SNOW
-  if (uSnow > 0.002){
-    vec2 lq = p * (1.0 - 0.08 * T) + dN * 0.25;                       // the glass bends it a little
-    float glowS;
-    vec3 sc = snowStreet((lq - vec2(0.0, -0.16)) * 0.62, glowS);
-    sc += snowfall(lq, glowS);
-    sc += vec3(0.03, 0.04, 0.07) * pow(1.0 - NdV, 3.0);                        // cold glass at the rim
-    sc += LAMP_C * (0.22 * pow(NdH, 500.0) + 0.012 * pow(NdH, 30.0));           // the lamp, faintly reflected in the glass
-    float cap = smoothstep(0.7, 0.9, N.y + 0.06 * snoise(vec2(atan(N.z, N.x) * 3.0, 1.0)));
-    vec3 snowCap = vec3(0.035, 0.045, 0.07) + LAMP_C * 0.04 * (0.5 + 0.5 * N.x);
-    snowCap *= 0.9 + 0.1 * snoise(normalize(vDir).xz * 40.0);
-    sc = mix(sc, snowCap, cap * 0.9);
-    // shown as it is: the street's light is not re-lit by the time of day
-    body = mix(body, vec3(0.0), uSnow);
-    emission += sc * uSnow;
-  }
-#endif
 
   // ---- Starfall: a deep-blue glass ball holding the night sky ----
 #ifdef G_STARS
@@ -1110,91 +823,6 @@ void main(){
   }
 #endif
 
-  // ---- Sky: looking up on a fine day, the sun where the real sun is now ----
-  // Single-scattering sky (Rayleigh blue, Mie haze round the sun), a soft sun disc, and three
-  // layers of cloud faked with noise instead of ray-marching: cumulus with sunlit tops, grey-blue
-  // bases and silver edges, a smaller far layer drifting slower, and thin high cirrus.
-#ifdef G_SKY
-  if (uSky > 0.002){
-    // looking up: the bottom rim of the ball is the horizon, its top the zenith
-    // seen through the ball as through a lens: the view looks up and out, the horizon low in the
-    // ball, the sky overhead at its top; the glass bends it a little at the edge
-    vec2 vq = p * (1.0 + 0.12 * r * r) + dN * 0.3;
-    vec3 d = normalize(vec3(vq.x * 0.75, vq.y * 0.62 + 0.4, 1.0));
-    vec3 d0 = normalize(vDir);
-    vec3 sd = normalize(uSun.xyz);
-    vec3 sky = skyScatter(d, sd);
-    float day = smoothstep(-0.12, 0.05, sd.y);
-    // after sunset the sky is never black: a deep night blue, darker overhead, with moonlit clouds
-    float night = 1.0 - smoothstep(-0.2, -0.05, sd.y);
-    sky += night * mix(vec3(0.014, 0.024, 0.055), vec3(0.004, 0.008, 0.022), smoothstep(0.0, 0.8, d.y));
-    vec3 sunCol = sunLight(sd);
-    float mu = dot(d, sd);
-    // the cloud plane seen from below: clouds crowd together toward the horizon
-    vec2 cq = d.xz / max(d.y + 0.06, 0.08) * 0.28;
-    // a breeze from the finger: nearby wisps stretch and curl, then settle
-    vec2 swv = p - uSwirl.xy;
-    float swk = uSwirl.z * exp(-dot(swv, swv) / 0.06);
-    cq += swk * 0.12 * vec2(-swv.y, swv.x) / 0.25;
-    // a drag parts the clouds along its path; they drift back together over several seconds
-    float part = 0.0;
-    for (int i = 0; i < 6; i++){
-      vec4 tr = uSkyTrail[i];
-      vec2 dv = p - tr.xy;
-      part = max(part, tr.z * exp(-dot(dv, dv) / 0.05));
-    }
-    float clearSun = uSunBoost * pow(max(dot(d, sd), 0.0), 16.0);
-    float tc = uTime * 0.012;
-    vec3 cloudC = vec3(0.0); float cloudA = 0.0;
-    for (int k = 0; k < 2; k++){
-      float kf = float(k);
-      vec2 q = cq * (k == 0 ? 1.0 : 1.8) + vec2(tc * (k == 0 ? 1.0 : 0.55), tc * 0.2) + kf * 7.3;
-      // shapes form, stretch and dissolve over minutes: the warp itself drifts
-      vec2 w = 0.18 * vec2(fbm2(q * 0.6 + vec2(0.0, tc * 0.4)), fbm2(q * 0.6 + vec2(5.2, -tc * 0.3)));
-      // heaps: a broad shape, its edges built of rounded billows, and smaller billows on those
-      float base = 0.5 + 0.55 * fbm2((q + w) * 1.3);
-      float billow = 1.0 - abs(snoise((q + w) * 3.0));
-      float billow2 = 1.0 - abs(snoise((q + w) * 7.0 + 3.0));
-      float dens = base + 0.22 * billow * billow + 0.08 * billow2;
-      float cover = smoothstep(k == 0 ? 0.64 : 0.7, k == 0 ? 0.86 : 0.88, dens - 0.25 * part - 0.12 * swk - 0.3 * clearSun) * smoothstep(-0.02, 0.12, d.y);
-      // light from the sun: denser toward the sun = this side is in shadow
-      vec2 toSun = normalize(sd.xz + 1e-4) * 0.06;
-      vec2 q2 = q + w + toSun;
-      float bl2 = 1.0 - abs(snoise(q2 * 3.0));
-      float dens2 = 0.5 + 0.55 * fbm2(q2 * 1.3) + 0.22 * bl2 * bl2 + 0.08 * (1.0 - abs(snoise(q2 * 7.0 + 3.0)));
-      float lit = clamp(0.62 + (dens - dens2) * 4.5, 0.0, 1.0);
-      lit *= 0.75 + 0.25 * smoothstep(0.6, 0.95, dens);                // thick tops catch more light
-      vec3 shade = sky * 0.5 + vec3(0.2, 0.23, 0.3) * day;              // grey-blue undersides
-      vec3 c = mix(shade, sunCol * 0.95 + sky * 0.2, lit);
-      c += night * vec3(0.045, 0.05, 0.065) * (0.4 + 0.6 * lit);          // moonlight on the clouds
-      // silver edges where the sun is behind a thin edge
-      float edge = cover * (1.0 - smoothstep(0.66, 0.8, dens));
-      c += sunCol * edge * pow(max(mu, 0.0), 6.0) * 1.6;
-      float a = cover * (k == 0 ? 1.0 : 0.85);
-      cloudC = mix(cloudC, c, a * (1.0 - cloudA * 0.5));
-      cloudA = max(cloudA, a);
-    }
-    // high, thin cirrus streaks
-    vec2 ciq = d.xz / max(d.y + 0.15, 0.1) * vec2(0.35, 1.4) + vec2(tc * 0.4, 3.0);
-    float ci = smoothstep(0.55, 0.95, 0.5 + 0.6 * fbm2(ciq * vec2(1.0, 3.0) + 0.3 * fbm2(ciq * 2.0))) * 0.35 * smoothstep(0.05, 0.35, d.y);
-    sky = mix(sky, sunCol * 0.9 + sky * 0.4, ci);
-    // the sun: a bright soft disc with its glow, dimmed when a cloud passes in front
-    float disc = smoothstep(0.9993, 0.99965, mu);
-    vec3 sunGlow = sunCol * (disc * 6.0 + 0.3 * pow(max(mu, 0.0), 400.0) + (0.05 + 0.12 * uSunBoost) * pow(max(mu, 0.0), 40.0 - 28.0 * uSunBoost)) * day * (1.0 + 0.5 * uSunBoost);
-    vec3 sc = mix(sky + sunGlow, cloudC, cloudA);
-    sc += sunCol * pow(max(mu, 0.0), 40.0) * 0.08 * cloudA * day;     // glow through thin cloud
-    // night: a few stars
-    vec3 sg = floor(d0 * 90.0);
-    float st = step(0.985, hash12(sg.xy + sg.z * 13.1)) * night * (1.0 - cloudA);
-    sc += vec3(0.8, 0.85, 1.0) * st * 0.5;
-    sc = mix(sc, sc * 0.6 + vec3(0.0015, 0.0018, 0.003), smoothstep(0.0, -0.08, d.y));   // below the horizon: dusk ground haze
-    // the glass ball: the view darkens a little toward the rim, a thin cool reflection at the edge
-    sc *= 1.0 - 0.22 * pow(r, 4.0);
-    sc += vec3(0.75, 0.85, 1.0) * pow(1.0 - NdV, 3.0) * 0.12 + vec3(1.0) * 0.5 * pow(NdH, 600.0);
-    emission += sc * uSky;                                            // light from the sky itself, never shaded
-    body = mix(body, vec3(0.0), uSky);
-  }
-#endif
 
   // ---- frost on a window: ice ferns spreading over sunlit glass ----
 #ifdef G_FROST
@@ -1316,97 +944,6 @@ void main(){
   }
 #endif
 
-  // ---- Lava Lamp: a glass ball of clear liquid, soft wax rising and sinking ----
-  // After a real lamp: the wax is matte and waxy, not glossy. Lit from the lamp below, it glows
-  // light orange where it is thin (its edges, its neck) and deepens to red-orange where it is
-  // thick; the pool on the bottom burns red-orange to gold. The liquid is clear, faintly warm,
-  // with small bubbles clinging to the glass and a few specks drifting. The blobs are ray-marched
-  // metaballs (smooth union), so they neck, merge and pinch apart.
-  float lavaA = 1.0;
-#ifdef G_LAVA
-  if (uLava > 0.002){
-    vec3 ro = normalize(vDir) * 0.97;
-    vec3 rdl = normalize(ro - uCamObj);
-    float tEnd = max(-2.0 * dot(ro, rdl), 0.0);
-    float t = 0.0, dmin = 9.0, hit = 0.0;
-    vec3 q = ro;
-    for (int i = 0; i < 56; i++){
-      q = ro + rdl * t;
-      float dd = lavaSdf(q);
-      dmin = min(dmin, dd);
-      if (dd < 0.0015){ hit = 1.0; break; }
-      t += max(dd * 0.85, 0.004);
-      if (t > tEnd) break;
-    }
-    vec3 hot = vec3(1.0, 0.34, 0.06), deep = vec3(0.6, 0.1, 0.02), pale = vec3(1.0, 0.6, 0.36), gold = vec3(1.0, 0.62, 0.18);
-    // the liquid: clear, a faint warmth, glowing toward the lamp below and around the wax
-    float glow = exp(-max(dmin, 0.0) * 10.0);
-    float low = smoothstep(0.1, -1.0, p.y);
-    vec3 lc = vec3(0.05, 0.03, 0.02) + hot * (0.16 * low * low + 0.2 * glow);
-    float la = 0.07 + 0.12 * low + 0.4 * glow;
-    if (hit > 0.5){
-      vec3 nb = lavaNormal(q);
-      // lit from below by the lamp; a little from the room's light too
-      float fromLamp = clamp(dot(nb, vec3(0.0, -1.0, 0.0)) * 0.5 + 0.5, 0.0, 1.0);
-      float height = smoothstep(-0.75, 0.7, q.y);
-      // thin at its edges (light comes through), thick in the middle (deep colour)
-      float thin = pow(1.0 - clamp(dot(nb, -rdl), 0.0, 1.0), 1.5);
-      vec3 wax = mix(deep, hot, 0.45 + 0.35 * fromLamp);
-      wax = mix(wax, pale, thin * 0.8 * (1.0 - smoothstep(-0.5, -0.75, q.y)));
-      wax *= 1.15 - 0.45 * height;                                    // further from the lamp, dimmer
-      // the pool burns hottest: red-orange, gold where the lamp is right under it
-      float pool = smoothstep(-0.55, -0.74, q.y);
-      wax = mix(wax, mix(vec3(0.75, 0.12, 0.015), gold * 0.85, 0.1 + 0.35 * thin), pool * 0.9);
-      // depth: wax further back sits behind more liquid (a touch dimmer and hazier); where blobs
-      // nearly touch, or meet the pool, the crease falls into soft shadow
-      float ao = clamp(0.35 + 0.65 * lavaSdf(q + nb * 0.09) / 0.09, 0.0, 1.0);
-      wax *= 0.55 + 0.45 * ao;
-      float far = smoothstep(0.2, 1.4, t);
-      wax = mix(wax, wax * 0.62 + hot * 0.05, far);
-      // the waxy skin: soft, a broad dull sheen, tiny pores
-      vec3 Lo = normalize(L * uGroupRot);
-      wax += pale * 0.08 * pow(clamp(dot(reflect(rdl, nb), Lo), 0.0, 1.0), 6.0);
-      float pore = step(0.99, hash12(floor(q.xy * 110.0 + q.z * 47.0))) * (1.0 - thin);
-      wax *= 1.0 - 0.08 * pore;
-      lc = wax;
-      la = 1.0;
-    }
-    // small bubbles clinging to the inside of the glass, more of them up high, and a few specks
-    vec2 cg = p * 34.0;
-    vec2 cc = floor(cg);
-    float ch = hash12(cc + 7.0);
-    vec2 co = fract(cg) - 0.5 - 0.3 * (hash22(cc) - 0.5);
-    float cr = 0.12 + 0.2 * fract(ch * 13.0);
-    float cling = step(1.0 - 0.18 * smoothstep(-0.2, 0.8, p.y - 0.3 * p.x), ch) * (1.0 - smoothstep(0.88, 0.97, r));
-    float ring = exp(-sq((length(co) - cr) / 0.04)) * cling;
-    lc += vec3(0.8, 0.75, 0.7) * ring * 0.18 + vec3(1.0) * exp(-dot(co - vec2(-0.05, 0.06) * cr * 6.0, co - vec2(-0.05, 0.06) * cr * 6.0) / 0.002) * cling * 0.3;
-    la = max(la, ring * 0.5);
-    vec2 sg = p * 60.0 + vec2(0.0, -uTime * 0.6);
-    float speck = step(0.996, hash12(floor(sg))) * exp(-dot(fract(sg) - 0.5, fract(sg) - 0.5) * 40.0);
-    lc += vec3(1.0, 0.9, 0.8) * speck * 0.4;
-    // bubbles rising through it (touch releases a few), catching the wax's orange
-    for (int i = 0; i < 8; i++){
-      vec4 hb = uHoneyBub[i];
-      if (hb.w < 0.0) continue;
-      float age = uHoneyT - hb.w;
-      float rad = hb.z * smoothstep(0.0, 0.6, age);
-      vec2 bp = hb.xy + vec2(0.02 * sin(age * 1.7 + hb.w * 7.0), (0.03 + 8.0 * hb.z * hb.z) * age);
-      vec2 bq = (p - bp) / max(rad, 1e-3);
-      float bd = length(bq);
-      float ins = (1.0 - smoothstep(0.85, 1.0, bd)) * (1.0 - smoothstep(0.86, 0.93, length(bp)));
-      vec3 bub = lc * 1.1 + vec3(0.04, 0.03, 0.02) + hot * smoothstep(0.6, 0.95, bd) * 0.4;
-      bub += vec3(1.0, 0.92, 0.8) * exp(-dot(bq - vec2(-0.35, 0.4), bq - vec2(-0.35, 0.4)) / 0.04) * 0.7;
-      lc = mix(lc, bub, ins);
-      la = max(la, ins * 0.8);
-    }
-    // the glass ball: clear, thin bright edges, a soft highlight on the curve
-    vec3 glassC = vec3(0.9, 0.95, 1.0) * (0.45 * pow(1.0 - NdV, 4.0)) + vec3(1.0) * (1.0 * pow(NdH, 400.0) + 0.05 * pow(NdH, 25.0));
-    float ga = clamp(lum(glassC) * 1.5, 0.0, 1.0);
-    lavaA = clamp(max(la, ga), 0.02, 1.0);
-    emission += (lc + glassC) / lavaA * uLava * (1.0 - 0.15 * uReduced);   // comfort: a softer glow
-    body = mix(body, vec3(0.0), uLava);
-  }
-#endif
 
   // ---- Ink: black ink sinking through clear water, lit from behind ----
   // The water is bright and clear; the ink is the simulation (scene/inkSim.ts) seen through the
@@ -1495,7 +1032,7 @@ void main(){
   // Turrell's field is matte and even, like fog: no sharp speculars in his mode
   // frost diffuses reflections (frosted, it glows rather than mirrors)
   float gloss = (1.0 - 0.85 * uAperFlat) * (1.0 - uMatte);
-  gloss *= (1.0 - uSnow) * (1.0 - uStars) * (1.0 - uHoney) * (1.0 - uWrap) * (1.0 - uInk) * (1.0 - uSky) * (1.0 - uLava) * (1.0 - uFerroLook) * (1.0 - uBubble); // these draw their own reflections
+  gloss *= (1.0 - uStars) * (1.0 - uWrap) * (1.0 - uInk) * (1.0 - uFerroLook) * (1.0 - uBubble); // these draw their own reflections
   body += gloss * (env(refl) * (0.03 + 0.75 * fres) * (0.35 + 0.65 * max(uRefract, uClarity)) * (1.0 - 0.75 * uResin)
          + uLightColor * (0.2 * pow(NdH, 70.0) * uOrigin + 1.6 * pow(NdH, 300.0) * (1.0 - uOrigin)) * (1.0 - 0.75 * uSoft));
   // Pashgian: very high polish, a tight bright highlight and a crisp reflection at the rim
@@ -1515,7 +1052,7 @@ void main(){
   float filmD = 320.0 + 160.0 * snoise(vDir.xy * 1.7 + vDir.z + uTime * 0.03);
   vec3 film = thinFilm(NdV, filmD);
   float edgeLine = smoothstep(0.94, 0.995, r);
-  float rimFade = (1.0 - uSnow) * (1.0 - 0.7 * uStars) * (1.0 - uGanz * 0.8) * (1.0 - uSoften * 0.85) * (1.0 - 0.7 * uResin) * (1.0 - 0.8 * uAperFlat) * (1.0 - 0.9 * uMatte);
+  float rimFade = (1.0 - 0.7 * uStars) * (1.0 - uGanz * 0.8) * (1.0 - uSoften * 0.85) * (1.0 - 0.7 * uResin) * (1.0 - 0.8 * uAperFlat) * (1.0 - 0.9 * uMatte);
   col += (rim * (film * 0.55 * uFilm + uLightColor * 0.08) + edgeLine * film * 0.1 * uFilm) * rimFade;
 
   col *= 1.0 + uSession * (uBreath - 0.5) * 0.18;
@@ -1537,15 +1074,8 @@ void main(){
   alpha *= 1.0 - uSoften * smoothstep(0.45, 1.0, r) * 0.92;
   alpha *= 1.0 - uCreature;
   alpha = mix(alpha, bubbleA, clamp(uBubble, 0.0, 1.0));
-  alpha = mix(alpha, lavaA, clamp(uLava, 0.0, 1.0));
   // the artist over a full scene
   col = artistGrade(col, p, uSceneArt.z);
-  // Honey: a sticky thread pulled out of it lies over the ball too (drawn by the backdrop outside it)
-  if (uThreadB.z > 0.002){
-    vec4 hth = honeyThread(p);
-    col = mix(col, hth.rgb, hth.a);
-    alpha = max(alpha, hth.a);
-  }
   // sound: rings of soft shimmer over the skin
   col *= 1.0 + uSonic.x * (0.05 + 0.06 * sin(r * (10.0 + 9.0 * uSonic.z) - uSonicT));
   // never let a bad pixel reach the bloom

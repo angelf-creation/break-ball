@@ -152,6 +152,8 @@ export interface InkDrop {
   x: number; // uv, 0..1 across the orb
   y: number;
   size: number; // 0.5 small .. 1.5 large
+  /** a touch: the ink bursts out at once (a dense core, pushed outward and curling), instead of a drop that falls in */
+  burst?: boolean;
 }
 
 export class InkSim {
@@ -165,7 +167,7 @@ export class InkSim {
   private curl: THREE.WebGLRenderTarget;
   private mats: Record<string, THREE.ShaderMaterial> = {};
   private time = 0;
-  private queue: { drops: InkDrop[]; stirs: { x: number; y: number; vx: number; vy: number }[] } = { drops: [], stirs: [] };
+  private queue: { drops: InkDrop[]; stirs: { x: number; y: number; vx: number; vy: number }[]; trails: { x: number; y: number; a: number }[] } = { drops: [], stirs: [], trails: [] };
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -200,6 +202,10 @@ export class InkSim {
   stir(x: number, y: number, vx: number, vy: number) {
     this.queue.stirs.push({ x, y, vx, vy });
   }
+  /** a thin line of ink laid along a drag, so the finger leaves a trail that then curls away */
+  trail(x: number, y: number, amount: number) {
+    this.queue.trails.push({ x, y, a: amount });
+  }
 
   private pass(name: string, target: THREE.WebGLRenderTarget, set: Record<string, unknown>) {
     const m = this.mats[name];
@@ -225,13 +231,29 @@ export class InkSim {
     // new drops: a dense core and a little velocity downward, a thin trail above it
     for (const d of this.queue.drops) {
       const s = d.size;
+      if (d.burst) {
+        // a touch: dense black ink right under the finger, at once, bursting outward in a few
+        // lobes that the water then rolls into curls
+        this.splat(this.dens, d.x, d.y, new THREE.Vector3(7.0 * s, 0, 0), 0.0012 * s * s);
+        const lobes = 5, rot = Math.random() * Math.PI * 2;
+        for (let i = 0; i < lobes; i++) {
+          const a = rot + (i / lobes) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
+          const ox = Math.cos(a) * 0.018 * s, oy = Math.sin(a) * 0.018 * s;
+          const v = (0.05 + 0.04 * Math.random()) * s;
+          this.splat(this.vel, d.x + ox, d.y + oy, new THREE.Vector3(Math.cos(a) * v, Math.sin(a) * v - 0.01, 0), 0.0005 * s);
+          this.splat(this.dens, d.x + ox * 1.6, d.y + oy * 1.6, new THREE.Vector3(2.0 * s, 0, 0), 0.00025 * s);
+        }
+        continue;
+      }
       this.splat(this.dens, d.x, d.y, new THREE.Vector3(5.0 * s, 0, 0), 0.0009 * s * s);
       this.splat(this.dens, d.x, d.y + 0.03, new THREE.Vector3(0.5 * s, 0, 0), 0.00006 * s, 6);
       this.splat(this.vel, d.x, d.y, new THREE.Vector3(0, -0.035 * s, 0), 0.0015 * s);
     }
     for (const st of this.queue.stirs) this.splat(this.vel, st.x, st.y, new THREE.Vector3(st.vx, st.vy, 0), 0.0016);
+    for (const tr of this.queue.trails) this.splat(this.dens, tr.x, tr.y, new THREE.Vector3(tr.a, 0, 0), 0.00012);
     this.queue.drops.length = 0;
     this.queue.stirs.length = 0;
+    this.queue.trails.length = 0;
     // velocity: advect, curl, forces, then make it incompressible
     this.pass('advect', this.vel.b, { uSrc: this.vel.a.texture, uVel: this.vel.a.texture, uDt: dt, uKeep: 0.995, uRound: 0 });
     this.vel.swap();

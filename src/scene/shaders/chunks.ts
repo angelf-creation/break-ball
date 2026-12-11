@@ -91,14 +91,12 @@ uniform float uSquash;     // marshmallow: puffed and flattened top and bottom
 uniform vec3 uSonic;       // sound: x energy, y low energy, z tone 0..1
 uniform float uSonicT;     // its own slow clock
 uniform float uSonicAmt;   // how readily this material answers
-uniform vec4 uDent;        // pillow, honey: xyz = where it is pressed, w = how deep
-uniform float uDentAmt;    // honey: how much of that dent shows (the pillow has its own, in uSquash)
+uniform vec4 uDent;        // pillow: xyz = where it is pressed, w = how deep
 uniform float uFerro;      // ferrofluid: how far the spikes are raised (weight * field)
 uniform vec4 uFerroField;  // xyz = where the magnet is (object space), w = how focused it is
 uniform sampler2D uFerroMap; // which spike is nearest (a sphere lattice, see WRAP)
 uniform sampler2D uFerroTex; // per spike: xyz = its centre
 uniform vec2 uFerroN;        // x = number of spikes, y = their spacing (radians)
-uniform vec4 uPull;       // Honey: xyz = where a thread is pulled from (object space), w = how hard
 ${WRAP}
 uniform float uWobble;     // soap bubble: the slow breathing jiggle of a floating film
 uniform vec3 uFerroMotion;  // x = 0 broad merged humps .. 1 sharp spikes, y = the spikes' own sway clock, z = how much they sway
@@ -193,7 +191,6 @@ float ferroHeight(vec3 dir){
 float orbDisp(vec3 dir){
   float h = orbForm(dir) + orbRipples(dir);
   if (uSquash > 0.002) h += uSquash * (cushionShape(dir) + dentShape(dir));
-  if (uDentAmt > 0.002) h += uDentAmt * dentShape(dir);
   // jelly: spring offset pushes one side in and squashes the other axis (squared, so it passes
   // through rest smoothly: a plain length has a sharp corner there)
   h += (dot(dir.xy, uJelly) * 0.5 + dot(uJelly, uJelly) * 1.5 * (dir.z * dir.z - 0.33)) * uJellyAmt;
@@ -216,11 +213,6 @@ float orbDisp(vec3 dir){
     float inf = clamp(b.w, 0.0, 1.2);
     h += uWrap * (0.03 * inf * cap - 0.035 * (1.0 - min(inf, 1.0)) * cap);
     h += uWrap * (-0.08 * dir.z * dir.z + 0.03 * dir.x * dir.x - 0.025 * exp(-sq((ay - 0.78) / 0.04)) - 0.03 * smoothstep(0.8, 0.97, ay));
-  }
-  // Honey: the surface is drawn up toward a thread being pulled out of it
-  if (uPull.w > 0.002){
-    float an = acos(clamp(dot(dir, uPull.xyz), -1.0, 1.0));
-    h += uPull.w * 0.07 * exp(-an * an / 0.035);
   }
   // soap bubble: a floating bubble is never still; a few low, slow modes of jiggle
   if (uWobble > 0.002){
@@ -313,42 +305,11 @@ uniform vec3 uBleed;    // colour of the light the orb spills into the field
 uniform float uBleedAmt;
 uniform float uStudio;   // Pashgian: a soft studio sweep with a coloured cast shadow
 uniform vec4 uAura;       // light moving around the ball: xy = its offset, z = strength, w = held breath 0..1
-uniform vec2 uSnowWind;   // Snowfall: x = how far the wind has carried the snow, y = its slant now (signed)
-uniform vec4 uSwirl;      // Snowfall: xy = where the finger stirred the air (orb radii), z = strength
 uniform vec4 uMeteor;     // falling star: xy = start (orb radii, screen-aligned), z = heading, w = progress 0..1
 uniform vec4 uMeteorB;    // x = path length, y = brightness, z = on
 uniform vec4 uBreathGlow;  // session: rgb = the breath's colour (warm in, cool out), w = how much
 uniform float uBreathSpin; // session: where the glow is in its slow circle round the orb
 uniform vec4 uSceneArt;   // artist over the scene materials: y = Turrell's light wash, z = how much
-uniform vec4 uThreadA;    // Honey thread: xy = where it leaves the honey, zw = its free end (orb radii, screen-aligned)
-uniform vec4 uThreadB;    // x = thickness, y = how far it sags, z = how much there is of it
-
-// Honey: a sticky thread pulled out of the honey, in orb radii around the orb's centre:
-// a sagging curve from the honey to the finger, thinning in the middle as it stretches.
-vec4 honeyThread(vec2 o){
-  if (uThreadB.z < 0.002) return vec4(0.0);
-  vec2 A = uThreadA.xy, E = uThreadA.zw;
-  vec2 M = (A + E) * 0.5 - vec2(0.0, uThreadB.y);
-  float best = 1e3, bt = 0.0;
-  vec2 prev = A;
-  for (int i = 1; i <= 14; i++){
-    float t = float(i) / 14.0;
-    vec2 q = mix(mix(A, M, t), mix(M, E, t), t);
-    vec2 ab = q - prev, ap = o - prev;
-    float h = clamp(dot(ap, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-    float dd = length(ap - ab * h);
-    if (dd < best){ best = dd; bt = t - (1.0 - h) / 14.0; }
-    prev = q;
-  }
-  float w = uThreadB.x * (1.0 - 0.6 * sin(3.14159265 * bt)) * (1.0 + 0.8 * smoothstep(0.25, 0.0, bt)) + 0.003; // wide where it leaves the honey
-  float aa = fwidth(o.x) * 1.2;
-  float cov = 1.0 - smoothstep(w - aa, w + aa, best);
-  float core = clamp(1.0 - best / w, 0.0, 1.0);
-  // translucent amber: deeper at its edges, lit through along its middle, one thin glint
-  vec3 c = vec3(0.75, 0.32, 0.03) * (0.25 + 0.75 * core) + vec3(1.0, 0.72, 0.25) * smoothstep(0.5, 0.95, core) * 0.45;
-  c += vec3(1.0, 0.92, 0.75) * smoothstep(0.88, 1.0, core) * 0.25;
-  return vec4(c, cov * uThreadB.z * (0.75 + 0.25 * core));
-}
 
 // A falling star, in orb radii around the orb's centre: a thin bright head and a short
 // tail that fades, brightening then dying away over its flight.
@@ -441,10 +402,6 @@ vec3 fieldColor(vec2 uv){
     vec2 kq = (o - vec2(-0.5, -0.99)) / vec2(0.42, 0.1);
     st += mix(uPal2, uPal3, 0.4) * exp(-dot(kq, kq) * 1.4) * 0.45; // light gathered through the glass
     c = mix(c, st, uStudio);
-  }
-  if (uThreadB.z > 0.002){
-    vec4 hth = honeyThread((uv - uCenter) * vec2(uAspect, 1.0) / max(uOrbR, 1e-3));
-    c = mix(c, hth.rgb, hth.a);
   }
   return c;
 }

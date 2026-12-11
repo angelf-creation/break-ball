@@ -79,6 +79,136 @@ export class AudioEngine {
     if (this.ctx && this.enabled) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.15);
   }
 
+  // ---- the music toggle: soft Christmas music ----
+  // "Jingle Bells" (James Lord Pierpont, 1857: public domain), arranged here for synthesised
+  // instruments: a celesta with the tune (a music box on every other pass), a soft chord pad,
+  // a warm bass and sleigh bells shaken gently on the off-beats. Calm tempo, fades in and out.
+  private musicWanted = false;
+  private musicBus: GainNode | null = null;
+  private musicBeat = 0; // which beat of the arrangement is scheduled next
+  private musicAt = 0; // when that beat starts (context time)
+  private musicPass = 0;
+  setMusicOn(on: boolean) {
+    this.musicWanted = on;
+    if (!this.ctx) return;
+    if (on && !this.musicBus) {
+      this.musicBus = this.gain(0);
+      this.musicBus.connect(this.bus);
+    }
+    if (!this.musicBus) return;
+    const t = this.ctx.currentTime;
+    if (on && this.musicBus.gain.value < 0.01) {
+      // start from the top of the song, a moment from now
+      this.musicBeat = 0;
+      this.musicPass = 0;
+      this.musicAt = t + 0.4;
+    }
+    this.musicBus.gain.cancelScheduledValues(t);
+    this.musicBus.gain.setTargetAtTime(on ? 2.2 : 0, t, on ? 1.2 : 0.9);
+  }
+  private static readonly SPB = 60 / 80; // seconds per beat: a calm 80 bpm
+  // the chorus: [midi note, length in beats]
+  private static readonly TUNE: [number, number][] = (() => {
+    const E = 76, G = 79, C = 72, D = 74, F = 77;
+    const a: [number, number][] = [[E, 1], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2], [E, 1], [G, 1], [C, 1.5], [D, 0.5], [E, 4]];
+    return [
+      ...a,
+      [F, 1], [F, 1], [F, 1.5], [F, 0.5], [F, 1], [E, 1], [E, 1], [E, 0.5], [E, 0.5], [E, 1], [D, 1], [D, 1], [E, 1], [D, 2], [G, 2],
+      ...a,
+      [F, 1], [F, 1], [F, 1], [F, 1], [F, 1], [E, 1], [E, 1], [E, 0.5], [E, 0.5], [G, 1], [G, 1], [F, 1], [D, 1], [C, 4],
+    ];
+  })();
+  // one chord per bar: [pad notes], bass root
+  private static readonly CHORDS: [number[], number][] = (() => {
+    const Cc: [number[], number] = [[60, 64, 67], 48], Ff: [number[], number] = [[60, 65, 69], 41];
+    const D7: [number[], number] = [[62, 66, 72], 50], G7: [number[], number] = [[59, 65, 67], 43];
+    return [Cc, Cc, Cc, Cc, Ff, Cc, D7, G7, Cc, Cc, Cc, Cc, Ff, Cc, G7, Cc];
+  })();
+  /** schedule what falls in the next little while (called from tick) */
+  private musicSchedule(now: number) {
+    if (!this.musicBus || !this.musicWanted) return;
+    if (this.musicAt < now - 1) this.musicAt = now + 0.1; // after a long stall, just pick up again
+    const SPB = AudioEngine.SPB;
+    const total = 64 + 4; // the chorus, then a bar of rest
+    while (this.musicAt < now + 0.8) {
+      const b = this.musicBeat, t = this.musicAt;
+      if (b < 64) {
+        const bar = Math.floor(b / 4), beatInBar = b % 4;
+        const [pad, root] = AudioEngine.CHORDS[bar];
+        if (beatInBar === 0) {
+          pad.forEach((m, i) => this.musicPad(t, m, 4 * SPB, i));
+          this.musicBass(t, root);
+        }
+        if (beatInBar === 2) this.musicBass(t, root + 7);
+        if (beatInBar % 2 === 1) this.musicSleigh(t);
+        // the tune's notes that start within this beat
+        let pos = 0;
+        for (const [m, len] of AudioEngine.TUNE) {
+          if (pos >= b && pos < b + 1) this.musicNote(t + (pos - b) * SPB, m, len * SPB);
+          pos += len;
+        }
+      }
+      this.musicBeat = (b + 1) % total;
+      if (this.musicBeat === 0) this.musicPass++;
+      this.musicAt += SPB;
+    }
+  }
+  private hz(m: number) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+  /** celesta (or, on every other pass, a music box an octave up): bright struck partials */
+  private musicNote(t: number, m: number, len: number) {
+    const box = this.musicPass % 2 === 1;
+    const f = this.hz(m + (box ? 12 : 0));
+    const out = this.oneShot(0, this.musicBus!, 4);
+    const dec = Math.max(0.9, Math.min(2.4, len * 1.6));
+    const partials: [number, number, number][] = box ? [[1, 1, 1], [3.0, 0.18, 0.35], [5.4, 0.05, 0.2]] : [[1, 1, 1], [2.0, 0.22, 0.6], [4.02, 0.1, 0.3], [6.1, 0.03, 0.15]];
+    for (const [r, a, d] of partials) {
+      const o = this.ctx!.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f * r * (1 + (Math.random() - 0.5) * 0.0015);
+      o.connect(this.env(t, 0.004, dec * d, (box ? 0.035 : 0.05) * a, out));
+      o.start(t);
+      o.stop(t + dec * d + 0.3);
+    }
+  }
+  private musicPad(t: number, m: number, len: number, i: number) {
+    const out = this.oneShot((i - 1) * 0.4, this.musicBus!, len + 3);
+    const o = this.ctx!.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = this.hz(m) * (1 + (i - 1) * 0.0012);
+    const g = this.ctx!.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.011, t + Math.min(1.2, len * 0.4));
+    g.gain.setTargetAtTime(0.0001, t + len - 0.3, 0.5);
+    o.connect(this.filter('lowpass', 900, 0.5)).connect(g).connect(out);
+    o.start(t);
+    o.stop(t + len + 2.5);
+  }
+  private musicBass(t: number, m: number) {
+    const out = this.oneShot(0, this.musicBus!, 3);
+    const o = this.ctx!.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = this.hz(m);
+    o.connect(this.filter('lowpass', 400)).connect(this.env(t, 0.02, 1.3, 0.05, out));
+    o.start(t);
+    o.stop(t + 1.6);
+  }
+  /** a gentle shake of sleigh bells: a few tiny bright jingles, rolled off at the very top */
+  private musicSleigh(t: number) {
+    const out = this.oneShot((Math.random() - 0.5) * 0.6, this.musicBus!, 1.2);
+    const lp = this.filter('lowpass', 7500);
+    lp.connect(out);
+    const n = 5 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const ti = t + i * rnd(0.012, 0.03);
+      const d = rnd(0.05, 0.12);
+      this.burst(this.nb.white, ti, d)
+        .connect(this.filter('bandpass', rnd(5200, 8200), 6))
+        .connect(this.env(ti, 0.002, d, rnd(0.008, 0.016), lp));
+    }
+  }
+
   /** Mixer levels (0..1 each). */
   setMix(levels: MixLevels) {
     this.mix = levels;
@@ -295,6 +425,7 @@ export class AudioEngine {
 
     this.lastTick = ctx.currentTime;
     this.timer = window.setInterval(() => this.tick(), 90);
+    if (this.musicWanted) this.setMusicOn(true);
     this.watch(ctx);
   }
 
@@ -574,6 +705,7 @@ export class AudioEngine {
           .connect(this.env(ti, 0.001, dur, rnd(0.05, 0.16), this.oneShot(rnd(-0.8, 0.8), this.rainOut, 1)));
       }
     }
+    this.musicSchedule(now);
     if (s.mix.fire > 0.01 && this.built.has('fire')) this.fireEvents(now, dt);
     if (s.mix.stream > 0.01 && this.built.has('stream')) this.streamEvents(now, dt);
     if (s.mix.crickets > 0.01 && this.built.has('crickets')) this.cricketEvents(now, dt);

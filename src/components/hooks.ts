@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MODE_PACE, saveBreath, store } from '../state/store';
 import { MATERIAL_BY_ID } from '../data/materials';
 import type { BreathPresetId } from '../time/breath';
-import { OPEN_MIN_SEC, SESSION_BY_ID } from '../data/sessions';
+import { MIN_LOG_SEC, SESSION_BY_ID } from '../data/sessions';
 import { addEntry, completionMessage, earnsBloom, readJournal } from '../state/journal';
 import type { AppMode, SessionId } from '../state/types';
 import type { AudioEngine } from '../audio/AudioEngine';
@@ -124,13 +124,13 @@ function saveLen(id: SessionId) {
  * End the current session. Everything eases out from here (scene pace, breath
  * scale, audio calm all damp back over a few seconds), nothing cuts.
  * Ending early still counts: whatever was actually sat (at least a minute) is logged,
- * for open sessions and for timed ones stopped before the end.
+ * when a session is stopped before its end.
  */
 export function endSession() {
   const { session } = store.get();
   if (session.id !== 'free' && session.startedAt != null) {
     const ran = sat();
-    if (ran >= OPEN_MIN_SEC) {
+    if (ran >= MIN_LOG_SEC) {
       completeSession(Math.round(ran));
       return;
     }
@@ -242,7 +242,7 @@ function restoreSession() {
   }
   // a timed session that reached its end while away counts in full
   const done = len > 0 && (fresh || (now - a.startedAt) / 1000 >= len) && lastSat >= len - 30 ? len : Math.min(lastSat, len > 0 ? len : lastSat);
-  if (done < OPEN_MIN_SEC) {
+  if (done < MIN_LOG_SEC) {
     saveActive(null);
     return;
   }
@@ -260,7 +260,7 @@ export function useSessionClock(audio?: AudioEngine) {
     document.addEventListener('visibilitychange', away);
     const t = window.setInterval(() => {
       const { session } = store.get();
-      if (session.id === 'free' || session.startedAt == null || session.durationSec <= 0) return; // open timer: no end
+      if (session.id === 'free' || session.startedAt == null || session.durationSec <= 0) return;
       if ((Date.now() - session.startedAt) / 1000 >= session.durationSec) {
         // came back long after the end (a phone asleep): finish quietly, no late gong
         const late = (Date.now() - session.startedAt) / 1000 - session.durationSec;
@@ -294,6 +294,7 @@ export function useAudioSync(audio: AudioEngine) {
     let prev = store.get();
     audio.setVolume(prev.sound.volume);
     audio.setMix(prev.mix);
+    audio.setMusicOn(prev.musicOn && prev.sound.enabled);
     // the song picker is gone: free the space a song chosen earlier took on this device
     try {
       indexedDB.deleteDatabase('break-ball');
@@ -309,6 +310,7 @@ export function useAudioSync(audio: AudioEngine) {
       if (s.sound.volume !== prev.sound.volume) audio.setVolume(s.sound.volume);
       if (s.material !== prev.material) audio.setMaterial(s.material);
       if (s.mix !== prev.mix) audio.setMix(s.mix);
+      if (s.musicOn !== prev.musicOn || s.sound.enabled !== prev.sound.enabled) audio.setMusicOn(s.musicOn && s.sound.enabled);
       prev = s;
     });
     return () => {

@@ -48,7 +48,7 @@ export function BreathIndicator() {
   }, [active]);
 
   const s = store.get().session;
-  // timed: counts down; open: counts up
+  // counts down to the end
   const elapsed = Math.floor(sessionElapsed(s.startedAt));
   const shown = s.durationSec > 0 ? Math.max(0, Math.ceil(s.durationSec - sessionElapsed(s.startedAt))) : elapsed;
   const mm = Math.floor(shown / 60);

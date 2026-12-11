@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { store, useStore } from '../state/store';
+import { setMusicOn, store, useStore } from '../state/store';
 import { ArtistPicker, MaterialPicker, PatternPicker } from './Controls';
 import { Sessions } from './Sessions';
 import { Wordmark } from './Wordmark';
@@ -73,6 +73,28 @@ function SoundButton() {
   );
 }
 
+/** Music on / off: one quiet note icon; soft Christmas music while it is on. */
+function MusicButton() {
+  const on = useStore((s) => s.musicOn && s.sound.enabled);
+  return (
+    <CircleButton
+      size={40}
+      aria-label={on ? 'Turn music off' : 'Turn music on'}
+      aria-pressed={on}
+      title={on ? 'Music on' : 'Music off'}
+      onClick={() => setMusicOn(!on)}
+      className={on ? 'text-white' : 'text-white/55'}
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M9 18V6l11-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" fill={on ? 'currentColor' : 'none'} />
+        <circle cx="17.5" cy="16" r="2.5" fill={on ? 'currentColor' : 'none'} />
+        {!on && <path d="M4 4l16 16" opacity="0.7" />}
+      </svg>
+    </CircleButton>
+  );
+}
+
 function DesktopHUD() {
   const mixerOpen = useStore((s) => s.mixerOpen);
   const calendarOpen = useStore((s) => s.calendarOpen);
@@ -89,6 +111,7 @@ function DesktopHUD() {
       <div className="absolute top-5 right-6 z-30">
         <Dimmable level="soft" className="flex items-center gap-2">
           <CalendarButton />
+          <MusicButton />
           <SoundButton />
           <HistoryButton />
         </Dimmable>
@@ -191,6 +214,7 @@ function MobileHUD() {
           <StatusPill />
         </Dimmable>
         <Dimmable level="soft" className="shrink-0 flex items-center gap-2">
+          <MusicButton />
           <CalendarButton />
           <HistoryButton />
         </Dimmable>

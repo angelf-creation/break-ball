@@ -44,7 +44,7 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
     // some materials are made for long sessions (medusa: 42 / 60 min): nudge a shorter length up
     const pairs = MATERIAL_BY_ID[id].pairsWith;
     const len = store.get().sessionLength;
-    store.set(pairs && !pairs.includes(len) && len !== 'open' ? { material: id, sessionLength: pairs[0] } : { material: id });
+    store.set(pairs && !pairs.includes(len) ? { material: id, sessionLength: pairs[0] } : { material: id });
   };
   const openGroup = groups.find((g) => g.id === open);
 

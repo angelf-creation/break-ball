@@ -78,8 +78,8 @@ export type VoiceSpec =
   /** a thick, slow bubble (glue, lava, honey): a low tone that rises as it opens, with a wet squelch */
   | { voice: 'gloop'; range: [number, number]; rise: number; dur: Pair; count: Pair; squelch: number; amp: number };
 
-/** named one-shots the scene asks for directly (honey: threads letting go, bubbles surfacing) */
-export type CueId = 'tack' | 'blup' | 'creak' | 'bird' | 'pop' | 'refill' | 'plip' | 'stir' | 'merge';
+/** named one-shots the scene asks for directly (bubble-wrap pops and refills, ink drops, birds) */
+export type CueId = 'bird' | 'pop' | 'refill' | 'plip';
 
 export interface SoundSpec {
   bed: BedLayer[];

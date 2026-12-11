@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { photoVert, photoFrag, denFrag, mandalaFrag, shellFrag, plainVert, moteVert, moteFrag, dustVert, dustFrag, ballVert, spaceFrag, iceFrag } from './shaders/creatures';
 import { makeRelief, type Swell } from './photoRelief';
+import { SnowGlobe } from './snowGlobe';
+import { SkyBall } from './skyBall';
+import { Creature } from './creature';
 
 /**
  * Modelled scenes: photographs given depth inside a glass ball (orchid, mushroom, medusa,
@@ -8,66 +11,11 @@ import { makeRelief, type Swell } from './photoRelief';
  * the first time it is chosen, lives inside the orb's group (so it turns with it) and
  * crossfades with the skin through its weight. Units: 1 = the ball's radius.
  */
-export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack';
-export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack'];
+export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack' | 'globe' | 'sky';
+export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack', 'globe', 'sky'];
 
 type Uniforms = Record<string, { value: unknown }>;
-
-export class Creature {
-  readonly group = new THREE.Group();
-  private w = { value: 0 };
-  private mats: THREE.ShaderMaterial[] = [];
-  private geos: THREE.BufferGeometry[] = [];
-  constructor(private shared: Uniforms) {}
-
-  add(geo: THREE.BufferGeometry, vert: string, frag: string, order: number, extra: Uniforms = {}, opts: Partial<THREE.ShaderMaterialParameters> = {}) {
-    const m = new THREE.ShaderMaterial({
-      vertexShader: vert, fragmentShader: frag,
-      uniforms: { ...this.shared, uW: this.w, ...extra },
-      transparent: true, side: THREE.DoubleSide, ...opts,
-    });
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.renderOrder = order;
-    mesh.frustumCulled = false;
-    this.mats.push(m);
-    if (!this.geos.includes(geo)) this.geos.push(geo);
-    this.group.add(mesh);
-    return mesh;
-  }
-  /** set once the picture is in; until then the scene stays faded out */
-  photoLoaded = false;
-  private ready: { value: number } | null = null;
-  waitForPhoto() {
-    return (this.ready = { value: 0 });
-  }
-  private owned: { dispose(): void }[] = [];
-  own(d: { dispose(): void }) {
-    this.owned.push(d);
-  }
-  addPoints(geo: THREE.BufferGeometry, vert: string, frag: string, order: number, extra: Uniforms = {}, opts: Partial<THREE.ShaderMaterialParameters> = {}) {
-    const m = new THREE.ShaderMaterial({
-      vertexShader: vert, fragmentShader: frag, uniforms: { ...this.shared, uW: this.w, ...extra },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...opts,
-    });
-    const pts = new THREE.Points(geo, m);
-    pts.renderOrder = order;
-    pts.frustumCulled = false;
-    this.mats.push(m);
-    this.geos.push(geo);
-    this.group.add(pts);
-    return pts;
-  }
-  setWeight(w: number, dt = 0.016) {
-    if (this.ready && this.photoLoaded) this.ready.value += (1 - this.ready.value) * (1 - Math.exp(-dt * 2.5));
-    this.w.value = w;
-    this.group.visible = w > 0.002;
-  }
-  dispose() {
-    this.mats.forEach((m) => m.dispose());
-    this.geos.forEach((g) => g.dispose());
-    this.owned.forEach((o) => o.dispose());
-  }
-}
+export { Creature };
 
 /** A grid of (nu+1) x (nv+1) vertices; f maps u, v in 0..1 to a position. */
 function grid(nu: number, nv: number, f?: (u: number, v: number) => [number, number, number]): THREE.BufferGeometry {
@@ -286,8 +234,10 @@ function ball(U: Uniforms, frag: string, compact: boolean, photo?: string): Crea
   return c;
 }
 
-export function buildCreature(key: CreatureKey, U: Uniforms, compact: boolean): Creature {
+export function buildCreature(key: CreatureKey, U: Uniforms, compact: boolean, renderer: THREE.WebGLRenderer): Creature {
   switch (key) {
+    case 'globe': return new SnowGlobe(U, renderer, compact);
+    case 'sky': return new SkyBall(U, renderer, compact);
     case 'petal':
     case 'gill':
     case 'emit': return photoOrb(U, key, compact);
