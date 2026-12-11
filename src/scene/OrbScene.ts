@@ -780,7 +780,12 @@ export class OrbScene {
     // Sky: a touch is a small gust where it lands (drags add more in onMove)
     if (this.gen.sky > 0.3) (this.creatures.get('sky') as SkyBall | undefined)?.touch(dir, 0, 0);
     // Winter Globe: a touch is a little shake of the globe
-    if (this.gen.globe > 0.5) (this.creatures.get('globe') as SnowGlobe | undefined)?.shake(0.35 * strength);
+    if (this.gen.globe > 0.5) {
+      const globe = this.creatures.get('globe') as SnowGlobe | undefined;
+      globe?.shake(0.35 * strength);
+      // a tap: a little magic, a burst of gold glitter from under the finger
+      if (strength > 0.8) globe?.burst(dir);
+    }
     // Starfall: a tap brings a falling star near the finger, at most one every 4 s
     if (this.gen.stars > 0.5) {
       if (strength > 0.8 && this.meteorT < 0 && this.clock - this.meteorTouchAt > 4) {

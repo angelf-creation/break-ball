@@ -9,15 +9,21 @@ as AAC (`.m4a`), converted from Freesound's high-quality preview with macOS
 
 | Channel  | File                         | Source | Author | Licence |
 |----------|------------------------------|--------|--------|---------|
-| Forest   | `public/audio/forest.m4a`    | [Rocky Mountain Outdoors: wind and birds](https://freesound.org/people/petebuchwald/sounds/288899/) (Freesound #288899) | petebuchwald | CC0 1.0 |
 | Birdsong | `public/audio/birdsong.m4a`  | [sfx_amb_forest_spring_afternoon-01.wav](https://freesound.org/people/bajko/sounds/385280/) (Freesound #385280), Bratislava, Slovakia | bajko | CC0 1.0 |
-| Cosy fireplace | `public/audio/fireplace.m4a` | [(binaural) fire crackling](https://freesound.org/people/yfjesse/sounds/734248/) (Freesound #734248), a log cabin; 2.5 min excerpt, 112 kbps | yfjesse | CC0 1.0 |
 
 Rain, wind and waves are synthesised (filtered noise), not recordings.
 
+## Music (Winter Globe)
+
+| Track | File | Artist | Licence |
+|-------|------|--------|---------|
+| Christmas Free Music | `public/audio/winter-globe.m4a` | PulseBox | Supplied by the project's author as free music; credit given to PulseBox. Converted to AAC (96 kbps) with ffmpeg. |
+
+It plays only while the Winter Globe is chosen, and only if sound is on.
+
 ## Fonts
 
-Laginchy and Satoshi, self-hosted in `public/fonts/`.
+EasyBond and Satoshi, self-hosted in `public/fonts/`.
 
 ## Scene pictures
 

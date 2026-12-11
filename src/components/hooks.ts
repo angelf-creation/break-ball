@@ -294,7 +294,7 @@ export function useAudioSync(audio: AudioEngine) {
     let prev = store.get();
     audio.setVolume(prev.sound.volume);
     audio.setMix(prev.mix);
-    audio.setMusicOn(prev.musicOn && prev.sound.enabled);
+    audio.setMusicOn(prev.musicOn && prev.sound.enabled && prev.material === 'snow');
     // the song picker is gone: free the space a song chosen earlier took on this device
     try {
       indexedDB.deleteDatabase('break-ball');
@@ -310,7 +310,9 @@ export function useAudioSync(audio: AudioEngine) {
       if (s.sound.volume !== prev.sound.volume) audio.setVolume(s.sound.volume);
       if (s.material !== prev.material) audio.setMaterial(s.material);
       if (s.mix !== prev.mix) audio.setMix(s.mix);
-      if (s.musicOn !== prev.musicOn || s.sound.enabled !== prev.sound.enabled) audio.setMusicOn(s.musicOn && s.sound.enabled);
+      // the Christmas music belongs to the Winter Globe: it plays only while the globe is chosen
+      if (s.musicOn !== prev.musicOn || s.sound.enabled !== prev.sound.enabled || s.material !== prev.material)
+        audio.setMusicOn(s.musicOn && s.sound.enabled && s.material === 'snow');
       prev = s;
     });
     return () => {

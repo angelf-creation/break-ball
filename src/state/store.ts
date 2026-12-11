@@ -54,7 +54,7 @@ function load<T>(key: string, fallback: T, ok: (v: unknown) => boolean): T {
   }
   return fallback;
 }
-/** the music toggle, kept for next time; turning music on also turns sound on */
+/** the Winter Globe's music toggle, kept for next time; turning music on also turns sound on */
 export function setMusicOn(v: boolean) {
   try {
     window.localStorage.setItem(MUSIC_KEY, JSON.stringify(v));
@@ -93,8 +93,14 @@ function firstVisit(): boolean {
   }
 }
 
+/** 24–27 December (the visitor's own date): the site opens on the Winter Globe, with its music */
+function christmasDays(): boolean {
+  const d = new Date();
+  return d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 27;
+}
+
 const initial: AppState = {
-  material: 'default',
+  material: typeof window !== 'undefined' && christmasDays() ? 'snow' : 'default',
   pattern: 'opcell',
   artist: 'default',
   // the first visit opens on the welcome text (the Default card); after that it stays out of the way
@@ -102,7 +108,7 @@ const initial: AppState = {
   session: { id: 'free', startedAt: null, durationSec: 0 },
   sound: { enabled: false, volume: 0.6 },
   comfort: typeof window !== 'undefined' ? load<boolean>(COMFORT_KEY, false, (v) => typeof v === 'boolean') : false,
-  musicOn: typeof window !== 'undefined' ? load<boolean>(MUSIC_KEY, false, (v) => typeof v === 'boolean') : false,
+  musicOn: typeof window !== 'undefined' ? load<boolean>(MUSIC_KEY, true, (v) => typeof v === 'boolean') : true,
   time: { live: true, scrubHour: 12 },
   activeVideo:
     typeof window !== 'undefined' && window.matchMedia(compactQuery).matches ? 'phone' : 'desktop',

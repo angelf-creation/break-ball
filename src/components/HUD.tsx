@@ -73,9 +73,11 @@ function SoundButton() {
   );
 }
 
-/** Music on / off: one quiet note icon; soft Christmas music while it is on. */
+/** The Winter Globe's Christmas music on / off: one quiet note icon, shown only on the globe. */
 function MusicButton() {
   const on = useStore((s) => s.musicOn && s.sound.enabled);
+  const globe = useStore((s) => s.material === 'snow');
+  if (!globe) return null;
   return (
     <CircleButton
       size={40}

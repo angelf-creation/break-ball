@@ -39,7 +39,7 @@ export interface AppState {
   sound: { enabled: boolean; volume: number };
   /** gentler motion and less glow; persisted */
   comfort: boolean;
-  /** the music toggle: soft Christmas music (synthesised), persisted */
+  /** the Winter Globe's Christmas music: on unless switched off there (persisted); it never plays elsewhere */
   musicOn: boolean;
   time: { live: boolean; scrubHour: number };
   /** chosen from the viewport (phone on narrow/touch screens); not a user setting */
