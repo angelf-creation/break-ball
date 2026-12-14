@@ -979,33 +979,60 @@ void main(){
   }
 #endif
 
-  // ---- pillow: a light cotton / feather cushion, printable ----
+  // ---- pillow: a light cushion in plush boucle, printable ----
 #ifdef G_SSS
   if (uSss > 0.002){
     vec3 dd = normalize(vDir);
     // the cloth: warm ivory, or whatever pattern / artist is chosen, printed on it
-    vec3 ivory = vec3(0.95, 0.91, 0.85); // airy cotton, a touch brighter than the old velvet
+    vec3 ivory = vec3(0.93, 0.9, 0.845); // warm cream plush, like undyed boucle
     vec3 ink = clamp(mix(vec3(lum(base)), base, 1.05) * 1.25, 0.0, 1.0) * 0.86 + 0.12;
     vec3 cloth = mix(ivory, ink, uPrint);
-    // the nap: pile brushed in patches, so it darkens and lightens like crushed velvet
-    vec2 nq = dd.xy * 5.0 + dd.z * 2.3;
-    float brushed = fbm(nq + 0.4 * fbm(nq * 1.7)) ;
-    float pile = snoise(dd.xy * 150.0 + dd.z * 60.0) * 0.5 + snoise(dd.yx * 290.0) * 0.5;
-    float fwp = fwidth(dd.x) + fwidth(dd.y);
-    pile *= 1.0 - smoothstep(0.002, 0.009, fwp);
-    vec3 Nf = normalize(N + vec3(brushed * 0.07 + pile * 0.06, brushed * -0.05, pile * 0.05));
-    float wrapS = (dot(Nf, L) + 0.75) / 1.75;
-    vec3 mm = cloth * (0.26 + 1.0 * wrapS * wrapS);
-    mm *= 0.76 + 0.24 * smoothstep(-0.95, 0.4, N.y);             // light fill: no heavy, dense shade
-    mm *= 1.0 + 0.05 * brushed + 0.07 * pile;                     // fine weave, not crushed velvet
-    // cotton's fuzz: loose fibres catch the light all round the edge, a soft bright halo,
-    // broken up by fine fluff (fades out where it would shimmer on small screens)
+    // the plush: a dense field of tiny rounded loops (boucle), each a little nub that catches
+    // the light on top and shades the gaps around it. Two scales of loops, turned against each
+    // other, so there is no grid. Fades to its average where the loops get smaller than a pixel.
+    vec2 uvp = dd.xy + dd.z * vec2(0.37, 0.23);
+    float fwp = max(fwidth(uvp.x), fwidth(uvp.y));
+    // how much the loops would be smeared here (1 = round; large on the flattened sides)
+    vec2 ex = dFdx(uvp), ey = dFdy(uvp);
+    float stretch = (dot(ex, ex) + dot(ey, ey)) / (2.0 * abs(ex.x * ey.y - ex.y * ey.x) + 1e-12);
+    float unstretched = 1.0 - smoothstep(1.6, 3.2, stretch);
+    vec2 g = vec2(0.0);
+    float h = 0.0;
+    for (int k = 0; k < 2; k++){
+      float F = k == 0 ? 58.0 : 96.0;
+      mat2 rot = k == 0 ? mat2(1.0, 0.0, 0.0, 1.0) : mat2(0.80, 0.60, -0.60, 0.80);
+      vec2 q = rot * uvp * F + float(k) * 13.7;
+      vec2 cell = floor(q), fr = fract(q);
+      float best = 9.0; vec2 bv = vec2(0.0);
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){
+        vec2 o = vec2(float(i), float(j));
+        vec2 jit = vec2(hash12(cell + o), hash12(cell + o + 7.31));
+        vec2 v = o + 0.15 + 0.7 * jit - fr;
+        float d2 = dot(v, v);
+        if (d2 < best){ best = d2; bv = v; }
+      }
+      // a rounded nub: highest at its centre, falling to the gap
+      float nub = 1.0 - smoothstep(0.0, 0.55, best);
+      float vis = 1.0 - smoothstep(0.3, 0.62, fwp * F);       // only while a loop is bigger than ~2 px
+      vis *= unstretched;                                       // and not where the cloth's sides would smear them
+      float wk = k == 0 ? 0.62 : 0.38;
+      h += wk * mix(0.5, nub, vis);
+      // the slope points away from the nub's centre (in the uv plane, mapped back by the rotation)
+      g += wk * vis * (transpose(rot) * (-bv)) * (1.0 - nub) * 1.6;
+    }
+    // large soft dents of the stuffing, so the surface isn't machine-even
+    vec2 nq = dd.xy * 4.0 + dd.z * 2.3;
+    float lumpy = fbm(nq + 0.4 * fbm(nq * 1.7));
+    vec3 Nf = normalize(N + vec3(g * 0.55 + vec2(lumpy * 0.05, -lumpy * 0.04), 0.0));
+    float wrapS = (dot(Nf, L) + 0.6) / 1.6;
+    vec3 mm = cloth * (0.3 + 0.95 * wrapS * wrapS);
+    mm *= 0.78 + 0.22 * smoothstep(-0.95, 0.4, N.y);             // soft studio fill from above
+    // the loops shade their own gaps: deep between the nubs, open on top
+    mm *= mix(0.74, 1.04, h);
+    mm *= 1.0 + 0.04 * lumpy;
+    // plush is matte: only a gentle sheen of fibres at the very edge, no halo
     float ndv = clamp(dot(Nf, V), 0.0, 1.0);
-    float fluff = 0.6 + 0.4 * (snoise(dd.xy * 220.0 + dd.z * 90.0) * (1.0 - smoothstep(0.002, 0.009, fwp)));
-    mm += mix(cloth, vec3(1.0, 0.98, 0.95), 0.6) * pow(1.0 - ndv, 1.7) * 0.34 * fluff * (0.55 + 0.45 * wrapS);
-    vec3 Tn = normalize(cross(Nf, vec3(0.25, 1.0, 0.1)));
-    float ht = dot(Tn, H);
-    mm += mix(cloth, vec3(1.0), 0.3) * pow(max(1.0 - ht * ht, 0.0), 22.0) * smoothstep(-0.1, 0.7, dot(Nf, L)) * 0.05; // faint: cotton has no silky streak
+    mm += mix(cloth, vec3(1.0, 0.98, 0.95), 0.5) * pow(1.0 - ndv, 3.0) * 0.12 * (0.5 + 0.5 * wrapS) * (0.6 + 0.4 * h);
     // the stitched seam where the two faces meet
     float seam = exp(-sq(dd.z / 0.028));
     mm *= 1.0 - 0.4 * exp(-sq((abs(dd.z) - 0.055) / 0.02));

@@ -257,7 +257,7 @@ export const MATERIALS: MaterialPreset[] = [
   },
   {
     // a light cotton cushion filled with feathers: gives at a touch, lofts back up, never a heavy sag
-    id: 'pillow', label: 'Pillow', hint: 'A light feather cushion in soft cotton; patterns and artists print onto it', group: 'soft', sessionSafe: true,
+    id: 'pillow', label: 'Pillow', hint: 'A light cushion in soft plush bouclé; patterns and artists print onto it', group: 'soft', sessionSafe: true,
     swatch: 'linear-gradient(135deg,#fffaf2,#efe3d2)',
     gen: { ...NONE, sss: 1, soft: 0.4, matte: 1 },
     physics: { rippleK: 4, rippleSpeed: 0.35, rippleDecay: 2.4, rippleAmp: 0.004, jelly: 0.3, fluid: 0, spring: 14 },
