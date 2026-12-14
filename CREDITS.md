@@ -9,7 +9,7 @@ as AAC (`.m4a`), converted from Freesound's high-quality preview with macOS
 
 | Channel  | File                         | Source | Author | Licence |
 |----------|------------------------------|--------|--------|---------|
-| Birdsong | `public/audio/birdsong.m4a`  | [sfx_amb_forest_spring_afternoon-01.wav](https://freesound.org/people/bajko/sounds/385280/) (Freesound #385280), Bratislava, Slovakia | bajko | CC0 1.0 |
+| Bird chirps | `public/audio/birdsong.m4a`  | [sfx_amb_forest_spring_afternoon-01.wav](https://freesound.org/people/bajko/sounds/385280/) (Freesound #385280), Bratislava, Slovakia | bajko | CC0 1.0 |
 
 | Rain | `public/audio/rain.m4a` | `rain.mp3`, supplied by the project's author | — | Supplied by the project's author. A 60 s excerpt (from 5:30), low rumble filtered out below 80 Hz, gently compressed so gusts don't jump out, normalised to -18 LUFS, AAC 96 kbps, with ffmpeg. |
 
@@ -24,14 +24,14 @@ load, a synthesised rain plays instead.
 
 It plays only while the Winter Globe is chosen, and only if sound is on.
 
-## Fireplace (film and sound)
+## Campfire (film and sound)
 
 | What | File | Source | Licence |
 |------|------|--------|---------|
 | Campfire film | `public/video/campfire.mp4` | `camp-fire.mov`, supplied by the project's author | Supplied by the project's author. Cut to a 10 s seamless loop (1 s crossfade), 720 px square, 30 fps, H.264, no sound, with ffmpeg. |
-| Fireplace sound | `public/audio/fireplace.m4a` | `fireplace.mp3`, supplied by the project's author | Supplied by the project's author. A 60 s excerpt (from 15:00) looped with a 2 s crossfade, normalised to -21 LUFS, AAC 96 kbps, with ffmpeg. |
+| Campfire sound | `public/audio/fireplace.m4a` | `fireplace.mp3`, supplied by the project's author | Supplied by the project's author. A 60 s excerpt (from 15:00) looped with a 2 s crossfade, normalised to -21 LUFS, AAC 96 kbps, with ffmpeg. |
 
-The film plays only while the Fireplace is chosen; the sound only if sound is on too.
+The film plays only while the Campfire is chosen; the sound only if sound is on too.
 
 ## Fonts
 

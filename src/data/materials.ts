@@ -77,7 +77,7 @@ export interface GeneratorMix {
   ink: number;
   /** Bubble Wrap: the ball wrapped in bubble wrap; every bubble pops and slowly refills */
   wrap: number;
-  /** Fireplace: a small wood fire in a smoky glass ball (scene/fireplace.ts) */
+  /** Campfire: the campfire film in a glass ball (scene/fireplace.ts) */
   fire: number;
 }
 
@@ -374,7 +374,7 @@ export const MATERIALS: MaterialPreset[] = [
   },
   {
     // a small wood fire in a smoky glass ball: logs, embers, calm flames, sparks; a touch stirs it
-    id: 'fire', label: 'Fireplace', hint: 'A campfire by a lake at dusk, held in a glass ball', group: 'atmosphere', sessionSafe: true,
+    id: 'fire', label: 'Campfire', hint: 'A campfire by a lake at dusk, held in a glass ball', group: 'atmosphere', sessionSafe: true,
     swatch: 'radial-gradient(circle at 50% 62%,#fff1c4,#ffb347 18%,#c4421a 38%,#3a1a0e 64%,#120806 88%)',
     gen: { ...NONE, fire: 1 },
     physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },

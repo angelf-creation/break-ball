@@ -834,8 +834,8 @@ export class OrbScene {
     }
     // Sky: a touch is a small gust where it lands (drags add more in onMove)
     if (this.gen.sky > 0.3) (this.creatures.get('sky') as SkyBall | undefined)?.touch(dir, 0, 0);
-    // Fireplace: a touch stirs the fire (it flares warmer for a moment)
-    if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 0.8 : 0.25 * strength);
+    // Campfire: a touch stirs the fire (it flares warmer) and small flames spring up where it lands
+    if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 1 : 0.4 * strength, dir);
     // Winter Globe: a touch is a little shake of the globe
     if (this.gen.globe > 0.5) {
       const globe = this.creatures.get('globe') as SnowGlobe | undefined;
