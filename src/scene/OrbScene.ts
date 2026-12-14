@@ -834,7 +834,7 @@ export class OrbScene {
     }
     // Sky: a touch is a small gust where it lands (drags add more in onMove)
     if (this.gen.sky > 0.3) (this.creatures.get('sky') as SkyBall | undefined)?.touch(dir, 0, 0);
-    // Fireplace: a touch stirs the fire (a flare and a shower of sparks)
+    // Fireplace: a touch stirs the fire (it flares warmer for a moment)
     if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 0.8 : 0.25 * strength);
     // Winter Globe: a touch is a little shake of the globe
     if (this.gen.globe > 0.5) {
@@ -1349,7 +1349,7 @@ export class OrbScene {
       if (key === 'fire' && w > 0.002) {
         const camLocal = c.group.worldToLocal(this.tmpV.copy(this.camera.position));
         (c as Fireplace).update(dt * (0.5 + 0.5 * this.pace), camLocal, reduced);
-      }
+      } else if (key === 'fire') (c as Fireplace).sleep(dt);
       if (w > 0.002 && (key === 'nebula' || key === 'crack')) {
         c.group.updateMatrixWorld(true);
         U.uInvModel.value.copy(c.group.matrixWorld).invert();
@@ -1685,9 +1685,9 @@ export class OrbScene {
       .multiply(this.tmpC2.setRGB(1, 1, 1).lerp(this.lightColor, 0.38).multiplyScalar(this.lightInt).add(this.ambient));
 
     this.bloom.strength = (s.comfort ? 0.6 : 1) * (0.4 - ganz * 0.22 - this.sessionW * 0.1 + f.disc * 0.12 + U.uBloom.value * 0.3 + this.holdW * 0.06);
-    // the fire: a tight warm glow round the flames only; the wide bloom would wash the dark glass brown
+    // the fire is a film: shown as filmed, so no bloom haze over it
     this.bloom.radius = 0.55 - 0.4 * this.gen.fire;
-    this.bloom.strength *= 1 - 0.45 * this.gen.fire;
+    this.bloom.strength *= 1 - 0.92 * this.gen.fire;
     U.uBleedAmt.value += U.uBloom.value * 0.14;
 
     this.composer.render(dt);

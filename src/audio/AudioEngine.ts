@@ -152,7 +152,15 @@ export class AudioEngine {
       g.gain.value = 0;
       g.connect(this.orbBus);
       this.layers.set(id, g);
-      this.beds.set(id, this.collecting(() => this.buildBed(id, g)));
+      // a material with a recording builds its synth bed behind its own gain, so the bed can
+      // step aside once the recording is actually playing (and come back if it fails)
+      let bedOut = g;
+      if (MATERIAL_BY_ID[id].sound.file) {
+        bedOut = this.ctx.createGain();
+        bedOut.connect(g);
+        this.synth.set(id, bedOut);
+      }
+      this.beds.set(id, this.collecting(() => this.buildBed(id, bedOut)));
     }
     const t = this.ctx.currentTime;
     this.layers.forEach((g, k) => g.gain.setTargetAtTime(k === id ? 1 : 0, t, 0.7));
@@ -166,6 +174,15 @@ export class AudioEngine {
   private files = new Map<MaterialId, HTMLAudioElement>();
   private fileMissing = new Set<string>();
   private filePause = new Map<MaterialId, number>();
+  /** the synth bed of a material that has a recording, and which recordings are really playing */
+  private synth = new Map<MaterialId, GainNode>();
+  private fileLive = new Set<MaterialId>();
+  private setFileLive(id: MaterialId, live: boolean) {
+    if (live) this.fileLive.add(id);
+    else this.fileLive.delete(id);
+    const g = this.synth.get(id);
+    if (g && this.ctx) g.gain.setTargetAtTime(live ? 0 : 1, this.ctx.currentTime, 0.6);
+  }
   private syncFiles(current: MaterialId) {
     if (!this.ctx) return;
     const want = MATERIAL_BY_ID[current]?.sound.file;
@@ -178,10 +195,13 @@ export class AudioEngine {
         el.addEventListener('error', () => {
           this.fileMissing.add(want);
           this.files.delete(current);
+          this.setFileLive(current, false);
         });
+        // the real recording takes over from the synthesised bed and its random crackles
+        el.addEventListener('playing', () => this.setFileLive(current, true));
         try {
           const src = this.ctx.createMediaElementSource(el);
-          const fileGain = this.gain(0.9); // recordings run a little under the synth bed's level
+          const fileGain = this.gain(0.2); // recordings are normalised to -21 LUFS; this sits them with the other beds
           src.connect(fileGain).connect(this.layers.get(current)!);
           this.files.set(current, el);
         } catch {
@@ -487,7 +507,8 @@ export class AudioEngine {
     this.built.add(k);
     const out = this.ch.get(k)!;
     switch (k) {
-      case 'rain': this.buildRain(out); break;
+      // rain is a recording; the synthesised rain only plays if it can't be loaded
+      case 'rain': this.built.delete(k); this.ensureRecording('rain', () => this.buildRain(out)); break;
       case 'wind': this.buildWind(out); break;
       case 'waves': this.buildWaves(out); break;
       case 'birdsong': this.built.delete(k); this.ensureRecording('birdsong'); break;
@@ -587,9 +608,10 @@ export class AudioEngine {
   /**
    * Fetch, decode and loop a CC0 field recording (public/audio, credited in
    * CREDITS.md). The end is crossfaded into the start, so the loop has no seam.
-   * Fails quietly (e.g. offline before the file was cached): the channel stays silent.
+   * Fails quietly (e.g. offline before the file was cached): the channel stays silent, or plays
+   * its synthesised stand-in (`fallback`) if it has one.
    */
-  private async ensureRecording(k: 'birdsong') {
+  private async ensureRecording(k: 'birdsong' | 'rain', fallback?: () => void) {
     if (this.recordings.has(k) || !this.ctx) return;
     this.recordings.add(k);
     const ctx = this.ctx;
@@ -613,6 +635,11 @@ export class AudioEngine {
       if (this.ctx !== ctx) return;
       this.loop(buf).connect(this.ch.get(k)!);
     } catch {
+      if (fallback && this.ctx === ctx) {
+        fallback();
+        this.built.add(k); // the stand-in stays for this session
+        return;
+      }
       this.recordings.delete(k); // try again next time the slider moves
     }
   }
@@ -695,7 +722,7 @@ export class AudioEngine {
     this.layers.forEach((g, id) => {
       const w = g.gain.value;
       if (w < 0.03 && id !== s.material) return;
-      const lambda = MATERIAL_BY_ID[id].sound.rate * rateK * dt;
+      const lambda = this.fileLive.has(id) ? 0 : MATERIAL_BY_ID[id].sound.rate * rateK * dt;
       let n = 0;
       // Poisson-ish: multiple events possible for dense layers
       let p = Math.random();

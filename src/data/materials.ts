@@ -374,13 +374,14 @@ export const MATERIALS: MaterialPreset[] = [
   },
   {
     // a small wood fire in a smoky glass ball: logs, embers, calm flames, sparks; a touch stirs it
-    id: 'fire', label: 'Fireplace', hint: 'A small, calm wood fire in a glass ball; touch it to stir the embers', group: 'atmosphere', sessionSafe: true,
+    id: 'fire', label: 'Fireplace', hint: 'A campfire by a lake at dusk, held in a glass ball', group: 'atmosphere', sessionSafe: true,
     swatch: 'radial-gradient(circle at 50% 62%,#fff1c4,#ffb347 18%,#c4421a 38%,#3a1a0e 64%,#120806 88%)',
     gen: { ...NONE, fire: 1 },
     physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },
     sound: {
-      // the fire's room: a low warm rumble of burning, a soft hiss of gas, and now and then a
-      // knot of wood cracking. Drop a recording at public/audio/fireplace.m4a and it plays as well.
+      // the fire's sound is the recording (public/audio/fireplace.m4a, a 60 s seamless loop). The
+      // synthesised rumble, hiss and cracks below only play if the recording can't; a touch
+      // still adds a crack of wood either way.
       bed: [
         { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 320, q: 0.4 }, gain: 0.03, lfo: { target: 'gain', rate: 0.13, depth: 0.012 } },
         { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 520, q: 0.7 }, gain: 0.006, lfo: { target: 'gain', rate: 0.31, depth: 0.003 } },
