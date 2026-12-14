@@ -172,6 +172,9 @@ varying float vGold;
 void main(){
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
+  // drawn as if at the very back: the hill, trees, Christmas tree and skiers always stand in front
+  // of the glitter, so it only ever shows in the open water above the mountains, never over the scene
+  gl_Position.z = gl_Position.w * 0.99999;
   // gold glitter: flat flakes flashing as they tumble (faster, sharper glints), only once shaken
   float g = aGold * uGlitter;
   gl_PointSize = max(1.3, aSize * uPx / max(-mv.z, 0.1) * mix(1.0, 1.25, aGold));
@@ -311,10 +314,21 @@ export class SnowGlobe extends Creature {
           vec3 d = normalize(vP);
           vec3 c = mix(vec3(0.16, 0.2, 0.3), vec3(0.02, 0.03, 0.07), smoothstep(-0.1, 0.8, d.y));
           c = mix(c, vec3(0.05, 0.05, 0.06), smoothstep(-0.05, -0.5, d.y));
-          c += vec3(1.0, 0.98, 0.95) * 2.2 * smoothstep(0.86, 0.95, dot(d, normalize(vec3(-0.6, 0.65, 0.45))));
-          // a long studio strip light above and to the left: the crisp curved highlight across the top
-          float strip = smoothstep(0.035, 0.01, abs(dot(d, normalize(vec3(0.0, 0.45, -0.9))))) * smoothstep(-0.2, 0.5, d.y) * smoothstep(0.6, -0.3, d.x);
-          c += vec3(1.0) * 2.4 * strip;
+          // one tall window up and to the left, as a big softbox: a soft-edged rectangle, brighter at the
+          // top, fading toward the sill. On the curved glass it becomes the smooth, stretched highlight
+          // a real globe shows, never a dot
+          vec3 wc = normalize(vec3(-0.55, 0.5, 0.67));
+          vec3 wu = normalize(cross(vec3(0.0, 1.0, 0.0), wc));
+          vec3 wv = cross(wc, wu);
+          float wf = dot(d, wc);
+          vec2 q = vec2(dot(d, wu), dot(d, wv)) / max(wf, 0.2);
+          float win = smoothstep(0.27, 0.17, abs(q.x)) * smoothstep(0.6, 0.44, abs(q.y)) * step(0.0, wf);
+          // thin glazing bars: one upright, one across, softened by the blur like a real reflection
+          win *= 1.0 - 0.85 * smoothstep(0.03, 0.012, abs(q.x)) - 0.85 * smoothstep(0.03, 0.012, abs(q.y - 0.08));
+          win = max(win, 0.0);
+          c += vec3(1.0, 0.99, 0.97) * win * mix(4.0, 7.0, smoothstep(-0.5, 0.5, q.y)); // daylight: far brighter than the room
+          // the room's pale wall around it, a broad faint bounce
+          c += vec3(0.5, 0.53, 0.6) * 0.18 * smoothstep(0.2, 0.9, dot(d, wc));
           // a dark room otherwise, so the glass stays clear and only its rim and highlights show
           c += vec3(1.0, 0.55, 0.25) * 0.5 * smoothstep(0.6, 0.95, dot(d, normalize(vec3(0.8, -0.1, -0.5))));
           gl_FragColor = vec4(c, 1.0);
@@ -322,7 +336,7 @@ export class SnowGlobe extends Creature {
     });
     const roomBall = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), roomMat);
     room.add(roomBall);
-    this.env = pm.fromScene(room, 0.03).texture;
+    this.env = pm.fromScene(room, 0.02).texture;
     roomBall.geometry.dispose();
     roomMat.dispose();
     pm.dispose();
@@ -630,10 +644,15 @@ export class SnowGlobe extends Creature {
     // ---- the glass: physically based, clear, refracting what is inside
     const glass = std(new THREE.MeshPhysicalMaterial({
       color: 0xffffff, metalness: 0, roughness: 0, transmission: 1, thickness: 0.35, ior: 1.5,
-      envMap: this.env, envMapIntensity: 1.0, clearcoat: 0.25, clearcoatRoughness: 0, specularIntensity: 1, transparent: true,
-      // the faint rainbow a real globe's glass shows where the light glances off it
-      iridescence: 0.15, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 420],
+      envMap: this.env, envMapIntensity: 1.0, specularIntensity: 1, transparent: true,
     }));
+    // reflections only from the room (the window), never from the scene's lamps: a lamp on perfectly
+    // smooth glass is a tiny overbright pinpoint that glows into a halo, the tell-tale CG look
+    const glassStd = glass.onBeforeCompile;
+    glass.onBeforeCompile = (sh, r) => {
+      glassStd.call(glass, sh, r);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular = vec3(0.0);');
+    };
     glass.depthWrite = false; // so the snow inside is not hidden behind the glass's front face
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), glass);
     shell.renderOrder = 5;
