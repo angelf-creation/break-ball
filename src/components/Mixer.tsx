@@ -75,9 +75,6 @@ export function SoundPanel() {
         <Slider k="wind" label="Wind" />
         <Slider k="waves" label="Waves" />
         <Slider k="birdsong" label="Birdsong" />
-        <Slider k="fire" label="Fireplace" />
-        <Slider k="stream" label="Stream" />
-        <Slider k="crickets" label="Summer night" />
       </section>
       <section>
         <Label className="mb-1">Frequencies</Label>

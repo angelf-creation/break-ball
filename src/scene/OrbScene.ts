@@ -101,6 +101,9 @@ export class OrbScene {
   private specks: THREE.Points[];
   private dither: ShaderPass;
   private backdrop: THREE.Mesh;
+  // Winter Globe: snow falling in the background, behind the globe (never in front of its scene)
+  private bgSnow: THREE.Mesh;
+  private bgSnowU = { uTime: { value: 0 }, uAspect: { value: 1 }, uW: { value: 0 } };
 
   // interpolated state
   private mat: number[] = MATERIAL_ORDER.map((id) => (id === 'default' ? 1 : 0));
@@ -478,6 +481,46 @@ export class OrbScene {
     this.backdrop.renderOrder = -10;
     this.scene.add(this.backdrop);
 
+    // Winter Globe: snowfall over the background, as in the reference video. Drawn straight after
+    // the backdrop and before everything else, so the globe's tree and skiers always stand in front
+    // of it. It counts as opaque (additive, not "transparent"), so the globe's clear glass refracts
+    // it too: the snow shows through the glass above the mountains.
+    const snowMat = new THREE.ShaderMaterial({
+      uniforms: this.bgSnowU,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float uTime, uAspect, uW;
+        varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        // one depth of flakes: soft discs in random cells, falling and swaying
+        float layer(vec2 uv, float scale, float speed, float size, float soft, float seed){
+          uv *= scale;
+          uv.y += uTime * speed;
+          uv.x += sin(uTime * 0.25 + uv.y * 0.35 + seed) * 0.35;
+          vec2 id = floor(uv), f = fract(uv) - 0.5;
+          if (h(id + seed) > 0.3) return 0.0; // most cells empty: a light, airy fall
+          vec2 o = (vec2(h(id + seed + 1.3), h(id + seed + 2.7)) - 0.5) * 0.7;
+          float s = size * (0.55 + 0.9 * h(id + seed + 4.1));
+          float d = length(f - o);
+          return (1.0 - smoothstep(s * soft, s, d)) * (0.45 + 0.55 * h(id + seed + 5.5));
+        }
+        void main(){
+          vec2 uv = vec2(vUv.x * uAspect, vUv.y);
+          // soft flakes at several depths, like the out-of-focus snow behind a miniature set
+          float a = layer(uv, 30.0, 0.04, 0.12, 0.0, 1.0) * 0.35   // far: tiny, slow, hazy
+                  + layer(uv, 17.0, 0.07, 0.12, 0.1, 7.0) * 0.5
+                  + layer(uv, 10.0, 0.11, 0.11, 0.15, 13.0) * 0.55
+                  + layer(uv, 5.5, 0.17, 0.09, 0.0, 21.0) * 0.22;   // near: big, blurred
+          gl_FragColor = vec4(vec3(0.93, 0.95, 1.0) * a * uW, 1.0);
+        }`,
+      depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.bgSnow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), snowMat);
+    this.bgSnow.frustumCulled = false;
+    this.bgSnow.renderOrder = -9;
+    this.bgSnow.visible = false;
+    this.scene.add(this.bgSnow);
+
     // orb: back faces (dim far wall seen through the skin), then the front skin
     const sphere = compact ? new THREE.SphereGeometry(1, 160, 112) : new THREE.SphereGeometry(1, 256, 180);
     const back = new THREE.Mesh(
@@ -553,7 +596,7 @@ export class OrbScene {
 
     this.disposables.push(
       sphere, fogGeo, back.material, front.material,
-      this.backdrop.geometry, backMat, this.dust[0].geometry, this.nebula[0].geometry, rt,
+      this.backdrop.geometry, backMat, this.bgSnow.geometry, this.bgSnow.material as THREE.Material, this.dust[0].geometry, this.nebula[0].geometry, rt,
       this.specks[0].geometry,
       ...[...this.dust, ...this.nebula, ...this.specks].map((p) => p.material as THREE.Material),
       this.dither.material,
@@ -614,6 +657,7 @@ export class OrbScene {
     this.applyViewOffset();
 
     this.U.uAspect.value = aspect;
+    this.bgSnowU.uAspect.value = aspect;
   }
 
   private placed = false;
@@ -1274,6 +1318,11 @@ export class OrbScene {
       if (!c) continue;
       c.setWeight(Math.min(1, w * 1.02), dt);
       creature += w;
+      if (key === 'globe') {
+        this.bgSnow.visible = w > 0.002;
+        this.bgSnowU.uW.value = w;
+        this.bgSnowU.uTime.value += dt * (reduced ? 0.5 : 1);
+      }
       if (key === 'globe' && w > 0.002) {
         // the water inside lags the glass: hand the globe how fast it is turning, in its own frame
         const spinObj = this.tmpV.set(this.spin.x, this.spin.y, 0).applyQuaternion(this.group.quaternion.clone().invert());

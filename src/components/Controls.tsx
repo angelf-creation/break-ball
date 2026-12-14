@@ -213,9 +213,10 @@ export function SoundControl({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function SpeakerIcon({ on }: { on: boolean }) {
+/** Speaker with waves (on) or a cross (off): the sound icon on phones and on the desktop sound button. */
+export function SpeakerIcon({ on, size = 14 }: { on: boolean; size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
       <path d="M4 9v6h4l5 4V5L8 9H4z" />
       {on ? (
         <>

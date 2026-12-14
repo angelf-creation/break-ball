@@ -74,9 +74,6 @@ export interface MixLevels {
   wind: number;
   waves: number;
   birdsong: number; // CC0 field recording (see CREDITS.md)
-  fire: number; // a crackling fireplace (synthesised)
-  stream: number; // a small brook over stones (synthesised)
-  crickets: number; // a summer night far off (synthesised)
   tone40: number; // pure 40 Hz tone
   tone136: number; // pure 136.1 Hz tone
   binaural: number; // 6 Hz difference between ears (headphones)

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { setMusicOn, store, useStore } from '../state/store';
-import { ArtistPicker, MaterialPicker, PatternPicker } from './Controls';
+import { ArtistPicker, MaterialPicker, PatternPicker, SpeakerIcon } from './Controls';
 import { Sessions } from './Sessions';
 import { Wordmark } from './Wordmark';
 import { SoundPanel } from './Mixer';
 import { CalendarCard } from './Calendar';
-import { StatusPill } from './StatusPill';
+import { HolidayGreeting } from './HolidayGreeting';
 import { HistoryCard } from './HistoryCard';
 import { BreathIndicator, SessionToast } from './BreathIndicator';
 import { CircleButton, IconButton, Label, Panel, glass, glassBtn } from './ui';
@@ -66,9 +66,7 @@ function SoundButton() {
       onClick={() => store.set((s) => ({ mixerOpen: !s.mixerOpen, calendarOpen: false }))}
       className={on ? 'text-white/90' : ''}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-        <path d="M5 9v6M9 6v12M13 10v4M17 7.5v9M21 11v2" />
-      </svg>
+      <SpeakerIcon on={on} size={15} />
     </CircleButton>
   );
 }
@@ -100,16 +98,21 @@ function MusicButton() {
 function DesktopHUD() {
   const mixerOpen = useStore((s) => s.mixerOpen);
   const calendarOpen = useStore((s) => s.calendarOpen);
+  const globe = useStore((s) => s.material === 'snow');
   return (
     <>
-      <div className="absolute top-5 left-1/2 -translate-x-1/2 z-30">
-        <Dimmable level="soft">
-          <StatusPill />
-        </Dimmable>
-      </div>
-      <div className="absolute top-6 left-7 z-20 pointer-events-none">
-        <Wordmark />
-      </div>
+      {/* on the Winter Globe, "Happy Holidays!" in liquid gold above the globe takes the title's place */}
+      {globe ? (
+        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30">
+          <Dimmable level="soft">
+            <HolidayGreeting height={60} className="max-w-[calc(100vw-440px)]" />
+          </Dimmable>
+        </div>
+      ) : (
+        <div className="absolute top-6 left-7 z-20 pointer-events-none">
+          <Wordmark />
+        </div>
+      )}
       <div className="absolute top-5 right-6 z-30">
         <Dimmable level="soft" className="flex items-center gap-2">
           <CalendarButton />
@@ -193,6 +196,7 @@ function MobileHUD() {
   const [tab, setTab] = useState<Tab | null>(null);
   const historyShown = useStore((s) => s.historyOpen && s.session.id === 'free');
   const calendarOpen = useStore((s) => s.calendarOpen);
+  const globe = useStore((s) => s.material === 'snow');
   const stackRef = useRef<HTMLDivElement>(null);
   // one sheet at a time: opening the calendar closes whichever tab was open
   useEffect(() => {
@@ -211,10 +215,7 @@ function MobileHUD() {
 
   return (
     <>
-      <div className="absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-between px-4 gap-2">
-        <Dimmable level="soft" className="min-w-0">
-          <StatusPill />
-        </Dimmable>
+      <div className="absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-end px-4 gap-2">
         <Dimmable level="soft" className="shrink-0 flex items-center gap-2">
           <MusicButton />
           <CalendarButton />
@@ -222,8 +223,9 @@ function MobileHUD() {
         </Dimmable>
       </div>
 
-      <Dimmable level="soft" className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+78px)] z-20 px-5 text-center">
-        <Wordmark />
+      {/* on the Winter Globe, "Happy Holidays!" above the globe takes the title's place */}
+      <Dimmable level="soft" className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+74px)] z-20 px-5 flex justify-center text-center">
+        {globe ? <HolidayGreeting height={46} className="max-w-[calc(100vw-40px)]" /> : <Wordmark />}
       </Dimmable>
 
       <Dimmable className="absolute left-0 right-0 bottom-0 z-20">

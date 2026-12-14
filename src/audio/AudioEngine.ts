@@ -23,7 +23,7 @@ import type { MixLevels } from '../state/types';
 
 /** loudest each mixer channel gets at slider 1 (balances very different sources) */
 const CH_MAX: Record<keyof MixLevels, number> = {
-  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, fire: 0.6, stream: 0.55, crickets: 0.4, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
+  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
 };
 
 const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -371,7 +371,7 @@ export class AudioEngine {
 
     // every other channel: built the first time its slider is turned up (ensureChannel), so
     // nothing silent is ever running
-    (['rain', 'wind', 'waves', 'birdsong', 'fire', 'stream', 'crickets', 'tone40', 'tone136', 'binaural'] as const).forEach(mixCh);
+    (['rain', 'wind', 'waves', 'birdsong', 'tone40', 'tone136', 'binaural'] as const).forEach(mixCh);
 
     if (this.mix) this.setMix(this.mix);
 
@@ -429,9 +429,6 @@ export class AudioEngine {
       case 'rain': this.buildRain(out); break;
       case 'wind': this.buildWind(out); break;
       case 'waves': this.buildWaves(out); break;
-      case 'fire': this.buildFire(out); break;
-      case 'stream': this.buildStream(out); break;
-      case 'crickets': this.buildCrickets(out); break;
       case 'birdsong': this.built.delete(k); this.ensureRecording('birdsong'); break;
       // pure tones (labelled neutrally in the UI: frequency only, no claims)
       case 'tone40': this.osc('sine', 40).connect(out); break;
@@ -659,9 +656,6 @@ export class AudioEngine {
           .connect(this.env(ti, 0.001, dur, rnd(0.05, 0.16), this.oneShot(rnd(-0.8, 0.8), this.rainOut, 1)));
       }
     }
-    if (s.mix.fire > 0.01 && this.built.has('fire')) this.fireEvents(now, dt);
-    if (s.mix.stream > 0.01 && this.built.has('stream')) this.streamEvents(now, dt);
-    if (s.mix.crickets > 0.01 && this.built.has('crickets')) this.cricketEvents(now, dt);
     const active = s.session.id !== 'free' && s.session.startedAt != null;
     const b = active ? breathAt(sessionElapsed(s.session.startedAt), s.breathPreset).value : 0;
     // eases in quickly with the breath, and fades out slowly when the session ends
@@ -682,127 +676,6 @@ export class AudioEngine {
     p.connect(dest);
     window.setTimeout(() => p.disconnect(), (lifeSec + 1) * 1000);
     return p;
-  }
-
-  // ---- fireplace ----
-  // A real fire is a warm, low roar with a breath to it, a soft hiss from the burning wood,
-  // and crackles: mostly tiny and quick, now and then a bigger pop with a few sparks after,
-  // and rarely a hiss of sap. Kept warm (no harsh top end) so it can run for an hour.
-  private fireHeat = 0.5;
-  private buildFire(out: GainNode) {
-    const warm = this.filter('lowpass', 900, 0.4);
-    warm.connect(out);
-    this.fireOut = warm;
-    const roar = this.loop(this.nb.brown);
-    const rg = this.gain(0.55);
-    this.lfo(rg.gain, 0.13, 0.12);
-    this.lfo(rg.gain, 0.031, 0.1);
-    roar.connect(this.filter('lowpass', 260, 0.5)).connect(rg).connect(out);
-    const hiss = this.loop(this.nb.pink);
-    const hf = this.filter('bandpass', 1100, 0.6);
-    this.lfo(hf.frequency, 0.07, 300);
-    const hg = this.gain(0.035);
-    this.lfo(hg.gain, 0.11, 0.015);
-    hiss.connect(hf).connect(this.filter('lowpass', 4200)).connect(hg).connect(out);
-  }
-  private fireOut: AudioNode | null = null;
-  private fireEvents(now: number, dt: number) {
-    const out = this.fireOut!;
-    // how lively the fire is wanders slowly, so the crackling comes in gentle waves
-    this.fireHeat = Math.min(1, Math.max(0.15, this.fireHeat + (Math.random() - 0.5) * dt * 0.25));
-    const rate = (2 + 6 * this.fireHeat) * dt;
-    let p = Math.random();
-    while (p < rate) {
-      const t = now + Math.random() * dt;
-      const big = Math.random() < 0.05;
-      const n = big ? 3 + Math.floor(Math.random() * 5) : 1;
-      const pan = rnd(-0.5, 0.5);
-      const o = this.oneShot(pan, out, 1);
-      for (let i = 0; i < n; i++) {
-        const ti = t + (i ? i * rnd(0.01, 0.06) : 0);
-        const dur = big && i === 0 ? rnd(0.006, 0.012) : rnd(0.0015, 0.004);
-        // most crackles are faint; loudness spread like a real fire's (many small, few big)
-        const a = (big && i === 0 ? rnd(0.18, 0.3) : 0.12 * Math.pow(Math.random(), 2.2) + 0.01) * (0.6 + 0.4 * this.fireHeat);
-        this.burst(this.nb.white, ti, dur)
-          .connect(this.filter('bandpass', big && i === 0 ? rnd(700, 1400) : rnd(1500, 3800), 1.1))
-          .connect(this.env(ti, 0.0008, dur * 2.5, a, o));
-      }
-      if (big) {
-        // the pop's body: a short, low thump of the wood shifting
-        this.burst(this.nb.brown, t, 0.06).connect(this.filter('lowpass', 220)).connect(this.env(t, 0.004, 0.08, 0.08, o));
-      }
-      p += Math.random();
-    }
-    // now and then a soft hiss of sap
-    if (Math.random() < 0.02 * dt) {
-      const t = now + Math.random() * dt;
-      const d = rnd(0.6, 1.4);
-      this.burst(this.nb.white, t, d).connect(this.filter('bandpass', rnd(2500, 3500), 3)).connect(this.env(t, d * 0.4, d * 0.6, 0.02, this.oneShot(rnd(-0.4, 0.4), out, d + 0.5)));
-    }
-  }
-
-  // ---- a small stream over stones ----
-  private buildStream(out: GainNode) {
-    this.streamOut = out;
-    const s = this.loop(this.nb.pink);
-    const f = this.filter('bandpass', 1300, 0.5);
-    this.lfo(f.frequency, 0.21, 380);
-    this.lfo(f.frequency, 0.53, 160);
-    const g = this.gain(0.4);
-    this.lfo(g.gain, 0.17, 0.12);
-    s.connect(f).connect(this.filter('lowpass', 5000)).connect(g).connect(out);
-    const lo = this.loop(this.nb.brown);
-    lo.connect(this.filter('lowpass', 300)).connect(this.gain(0.25)).connect(out);
-  }
-  private streamOut: AudioNode | null = null;
-  private streamEvents(now: number, dt: number) {
-    // the babble: little bubbling chirps where water tumbles over stones
-    let p = Math.random();
-    const rate = 7 * dt;
-    while (p < rate) {
-      const t = now + Math.random() * dt;
-      const f0 = rnd(380, 1100);
-      const d = rnd(0.03, 0.07);
-      const o = this.ctx!.createOscillator();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(f0, t);
-      o.frequency.exponentialRampToValueAtTime(f0 * rnd(1.3, 1.8), t + d);
-      o.connect(this.env(t, 0.004, d, rnd(0.015, 0.05), this.oneShot(rnd(-0.6, 0.6), this.streamOut!, 0.5)));
-      o.start(t);
-      o.stop(t + d + 0.05);
-      p += Math.random();
-    }
-  }
-
-  // ---- a summer night, far off: three crickets, each with its own pitch and pace ----
-  private crickets = [0, 1, 2].map((i) => ({ f: 4100 + i * 420, pan: -0.6 + i * 0.6, period: 0.9 + i * 0.27, next: i * 0.31 }));
-  private buildCrickets(out: GainNode) {
-    this.cricketOut = this.filter('lowpass', 5600, 0.5);
-    this.cricketOut.connect(out);
-    // the night air under them
-    const air = this.loop(this.nb.pink);
-    air.connect(this.filter('lowpass', 900)).connect(this.gain(0.06)).connect(out);
-  }
-  private cricketOut: BiquadFilterNode | null = null;
-  private cricketEvents(now: number, dt: number) {
-    for (const c of this.crickets) {
-      c.next -= dt;
-      if (c.next > 0) continue;
-      c.next = c.period * rnd(0.9, 1.15) + (Math.random() < 0.08 ? rnd(1, 4) : 0); // now and then a pause
-      const t = now + 0.02;
-      const o = this.oneShot(c.pan, this.cricketOut!, 0.5);
-      // one chirp: a few quick pulses of a pure high tone
-      const pulses = 3 + Math.floor(Math.random() * 2);
-      for (let i = 0; i < pulses; i++) {
-        const ti = t + i * 0.034;
-        const osc = this.ctx!.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = c.f * rnd(0.995, 1.005);
-        osc.connect(this.env(ti, 0.004, 0.018, 0.12, o));
-        osc.start(ti);
-        osc.stop(ti + 0.04);
-      }
-    }
   }
 
   private env(t: number, a: number, d: number, peak: number, dest: AudioNode): GainNode {
