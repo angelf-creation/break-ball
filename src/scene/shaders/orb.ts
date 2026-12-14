@@ -818,7 +818,11 @@ void main(){
     vec3 E = env(refl);
     float fr = 0.08 + 0.92 * pow(1.0 - NdV, 4.0);
     vec3 fc = vec3(0.003, 0.003, 0.004) + mix(vec3(lum(E)), E, 0.35) * fr * 1.1;
-    fc += mix(vec3(1.0), uLightColor, 0.3) * (2.2 * pow(NdH, 260.0) + 0.08 * pow(NdH, 30.0));
+    // specular anti-aliasing: where the normal turns fast across a pixel (spike tips, ridges, small
+    // screens) the highlight widens and dims to match, so it glides instead of sparkling on facets
+    float nVar = dot(fwidth(N), fwidth(N));
+    float shin = 260.0 / (1.0 + 260.0 * nVar * 2.0);
+    fc += mix(vec3(1.0), uLightColor, 0.3) * (2.2 * (shin + 2.0) / 262.0 * pow(NdH, shin) + 0.08 * pow(NdH, 30.0));
     body = mix(body, fc, uFerroLook);
   }
 #endif
@@ -876,6 +880,17 @@ void main(){
     float tw = 0.5 + 0.5 * sin(uTime * 2.2 + hash12(floor(fuv * 900.0) + 3.0) * 40.0);
     vec3 fc = mix(glass, ice, seen * (0.55 + 0.4 * bright));
     fc *= 0.75 + 0.35 * ((dot(N, L) + 0.9) / 1.9);
+    // real window glass on top: deep and clear where it is bare, a true mirror at grazing angles,
+    // a crisp window-light highlight (dulled where the ferns' crystals scatter it), and a thin cold
+    // band of refracted light just inside the rim, where glass is thickest to the eye
+    float bare = 1.0 - seen;
+    vec3 Ef = env(refl);
+    float frF = 0.04 + 0.96 * pow(1.0 - NdV, 5.0);
+    fc = mix(fc, Ef, frF * 0.7);                                           // reflection only toward the rim (Fresnel)
+    float nVarF = dot(fwidth(N), fwidth(N));
+    float shinF = 180.0 / (1.0 + 180.0 * nVarF * 2.0);
+    fc += vec3(1.0, 0.98, 0.94) * pow(NdH, shinF) * 0.35 * (0.3 + 0.7 * bare);
+    fc += vec3(0.72, 0.86, 1.0) * smoothstep(0.78, 0.96, r) * (1.0 - smoothstep(0.96, 1.0, r)) * 0.22;
     emission += (spark * tw * (0.5 + 1.5 * exp(-sd * sd * 6.0)) * vec3(1.0, 0.95, 0.85) + sun * 0.08) * uFrost;
     body = mix(body, fc, uFrost);
   }
@@ -964,12 +979,12 @@ void main(){
   }
 #endif
 
-  // ---- pillow: plush velvet, printable ----
+  // ---- pillow: a light cotton / feather cushion, printable ----
 #ifdef G_SSS
   if (uSss > 0.002){
     vec3 dd = normalize(vDir);
     // the cloth: warm ivory, or whatever pattern / artist is chosen, printed on it
-    vec3 ivory = vec3(0.93, 0.85, 0.77);
+    vec3 ivory = vec3(0.95, 0.91, 0.85); // airy cotton, a touch brighter than the old velvet
     vec3 ink = clamp(mix(vec3(lum(base)), base, 1.05) * 1.25, 0.0, 1.0) * 0.86 + 0.12;
     vec3 cloth = mix(ivory, ink, uPrint);
     // the nap: pile brushed in patches, so it darkens and lightens like crushed velvet
@@ -981,14 +996,16 @@ void main(){
     vec3 Nf = normalize(N + vec3(brushed * 0.07 + pile * 0.06, brushed * -0.05, pile * 0.05));
     float wrapS = (dot(Nf, L) + 0.75) / 1.75;
     vec3 mm = cloth * (0.26 + 1.0 * wrapS * wrapS);
-    mm *= 0.62 + 0.38 * smoothstep(-0.95, 0.4, N.y);             // it lies in its own soft shade
-    mm *= 1.0 + 0.13 * brushed + 0.12 * pile;
-    // velvet sheen at grazing angles + a broad silky highlight along the weave
+    mm *= 0.76 + 0.24 * smoothstep(-0.95, 0.4, N.y);             // light fill: no heavy, dense shade
+    mm *= 1.0 + 0.05 * brushed + 0.07 * pile;                     // fine weave, not crushed velvet
+    // cotton's fuzz: loose fibres catch the light all round the edge, a soft bright halo,
+    // broken up by fine fluff (fades out where it would shimmer on small screens)
     float ndv = clamp(dot(Nf, V), 0.0, 1.0);
-    mm += mix(cloth, vec3(1.0, 0.95, 0.88), 0.45) * pow(1.0 - ndv, 2.4) * 0.55 * (0.45 + 0.55 * wrapS);
+    float fluff = 0.6 + 0.4 * (snoise(dd.xy * 220.0 + dd.z * 90.0) * (1.0 - smoothstep(0.002, 0.009, fwp)));
+    mm += mix(cloth, vec3(1.0, 0.98, 0.95), 0.6) * pow(1.0 - ndv, 1.7) * 0.34 * fluff * (0.55 + 0.45 * wrapS);
     vec3 Tn = normalize(cross(Nf, vec3(0.25, 1.0, 0.1)));
     float ht = dot(Tn, H);
-    mm += mix(cloth, vec3(1.0), 0.3) * pow(max(1.0 - ht * ht, 0.0), 22.0) * smoothstep(-0.1, 0.7, dot(Nf, L)) * 0.16;
+    mm += mix(cloth, vec3(1.0), 0.3) * pow(max(1.0 - ht * ht, 0.0), 22.0) * smoothstep(-0.1, 0.7, dot(Nf, L)) * 0.05; // faint: cotton has no silky streak
     // the stitched seam where the two faces meet
     float seam = exp(-sq(dd.z / 0.028));
     mm *= 1.0 - 0.4 * exp(-sq((abs(dd.z) - 0.055) / 0.02));
@@ -1074,6 +1091,12 @@ void main(){
   alpha *= 1.0 - uSoften * smoothstep(0.45, 1.0, r) * 0.92;
   alpha *= 1.0 - uCreature;
   alpha = mix(alpha, bubbleA, clamp(uBubble, 0.0, 1.0));
+  // a feathered outline: the last ~1.5 pixels of the silhouette fade out, so the edge is smooth at
+  // any screen density instead of stair-stepped, and the bright rim never flickers along it.
+  // Not for shapes that rise past the sphere (ferrofluid spikes, bubble wrap): MSAA covers those.
+  float aaw = fwidth(pl) * 1.5 + 1e-4;
+  float edgeAA = 1.0 - smoothstep(1.0 - aaw, 1.0 + aaw * 0.25, pl);
+  alpha *= mix(edgeAA, 1.0, clamp(uFerroLook + uWrap, 0.0, 1.0));
   // the artist over a full scene
   col = artistGrade(col, p, uSceneArt.z);
   // sound: rings of soft shimmer over the skin

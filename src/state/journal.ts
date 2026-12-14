@@ -57,7 +57,8 @@ function upgrade(raw: unknown, day: string | null, i: number): JournalEntry | nu
     at: at.toISOString(),
     startedAt: start,
     durationSec,
-    breath: (typeof o.breath === 'string' ? o.breath : 'calm') as BreathPresetId,
+    // older entries may name a pattern that no longer exists (Easy, Calm); the calendar shows the raw id then
+    breath: (typeof o.breath === 'string' ? o.breath : 'simple') as BreathPresetId,
     material: typeof o.material === 'string' ? o.material : typeof o.scene === 'string' ? o.scene : '',
     length: typeof o.length === 'string' ? o.length : undefined,
     plannedSec: num(o.plannedSec) ?? undefined,

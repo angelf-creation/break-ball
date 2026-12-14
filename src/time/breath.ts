@@ -1,5 +1,5 @@
 /** Guided breathing. Each preset is a list of phases; hold keeps the orb full, rest keeps it empty. */
-export type BreathPresetId = 'easy' | 'calm' | 'simple' | '478';
+export type BreathPresetId = 'simple' | '478';
 export type BreathPhase = 'inhale' | 'hold' | 'exhale' | 'rest';
 
 export interface BreathPreset {
@@ -16,12 +16,10 @@ export interface BreathPreset {
 }
 
 export const BREATH_PRESETS: BreathPreset[] = [
-  { id: 'easy', label: 'Easy', hint: '4 in · 6 out, nothing to hold', inhale: 4, hold: 0, exhale: 6, rest: 0 },
-  { id: 'calm', label: 'Calm', hint: '3 in · 4 out · 2 rest', inhale: 3, hold: 0.7, exhale: 4, rest: 2, quietHold: true },
   { id: 'simple', label: 'Simple', hint: '5 in · 8 out', inhale: 5, hold: 0, exhale: 8, rest: 0 },
   { id: '478', label: '4-7-8', hint: '4 in · 7 hold · 8 out', inhale: 4, hold: 7, exhale: 8, rest: 0 },
 ];
-export const DEFAULT_BREATH: BreathPresetId = 'calm';
+export const DEFAULT_BREATH: BreathPresetId = 'simple';
 export const BREATH_BY_ID = Object.fromEntries(BREATH_PRESETS.map((p) => [p.id, p])) as Record<BreathPresetId, BreathPreset>;
 
 export const PHASE_TEXT: Record<BreathPhase, string> = {

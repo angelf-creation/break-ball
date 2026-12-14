@@ -67,6 +67,7 @@ export class AudioEngine {
   disable() {
     this.enabled = false;
     if (!this.ctx) return;
+    if (this.currentMaterial) this.syncFiles(this.currentMaterial); // recordings stop with the sound
     const ctx = this.ctx;
     this.master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
     this.suspendTimer = window.setTimeout(() => {
@@ -119,9 +120,19 @@ export class AudioEngine {
       }, 3500);
     }
     this.musicBus.gain.cancelScheduledValues(t);
-    this.musicBus.gain.setTargetAtTime(on ? AudioEngine.MUSIC_LEVEL : 0, t, on ? 0.8 : 0.7);
+    this.musicBus.gain.setTargetAtTime(on ? AudioEngine.MUSIC_LEVEL * this.musicVol : 0, t, on ? 0.8 : 0.7);
   }
-  private static readonly MUSIC_LEVEL = 0.35;
+  /** full scale for the music; the slider's 0.7 default gives the old fixed level (0.35) */
+  private static readonly MUSIC_LEVEL = 0.5;
+  private musicVol = 0.7;
+  /** the music slider: a short glide (no zipper noise or clicks while dragging) */
+  setMusicVolume(v: number) {
+    this.musicVol = Math.min(1, Math.max(0, v));
+    if (!this.ctx || !this.musicBus || !this.musicWanted) return;
+    const t = this.ctx.currentTime;
+    this.musicBus.gain.cancelScheduledValues(t);
+    this.musicBus.gain.setTargetAtTime(AudioEngine.MUSIC_LEVEL * this.musicVol, t, 0.08);
+  }
 
   /** Mixer levels (0..1 each). */
   setMix(levels: MixLevels) {
@@ -145,6 +156,47 @@ export class AudioEngine {
     }
     const t = this.ctx.currentTime;
     this.layers.forEach((g, k) => g.gain.setTargetAtTime(k === id ? 1 : 0, t, 0.7));
+    this.syncFiles(id);
+  }
+
+  // ---- recordings a material can bring (sound.file, e.g. the fireplace) ----
+  // Streamed through an <audio> element into that material's own layer, so it fades with the
+  // material crossfade and follows the "Material sound" slider. A missing or unplayable file is
+  // remembered and never retried; the synthesised bed plays on its own then.
+  private files = new Map<MaterialId, HTMLAudioElement>();
+  private fileMissing = new Set<string>();
+  private filePause = new Map<MaterialId, number>();
+  private syncFiles(current: MaterialId) {
+    if (!this.ctx) return;
+    const want = MATERIAL_BY_ID[current]?.sound.file;
+    if (want && this.enabled && !this.fileMissing.has(want)) {
+      let el = this.files.get(current);
+      if (!el) {
+        el = new Audio(`${import.meta.env.BASE_URL}${want}`);
+        el.loop = true;
+        el.preload = 'auto';
+        el.addEventListener('error', () => {
+          this.fileMissing.add(want);
+          this.files.delete(current);
+        });
+        try {
+          const src = this.ctx.createMediaElementSource(el);
+          const fileGain = this.gain(0.9); // recordings run a little under the synth bed's level
+          src.connect(fileGain).connect(this.layers.get(current)!);
+          this.files.set(current, el);
+        } catch {
+          this.fileMissing.add(want);
+        }
+      }
+      clearTimeout(this.filePause.get(current));
+      if (el && el.paused) void el.play().catch(() => { /* starts on the next gesture (revive) */ });
+    }
+    // everything else stops once its fade-out is over
+    this.files.forEach((el, id) => {
+      if (id === current && this.enabled) return;
+      clearTimeout(this.filePause.get(id));
+      this.filePause.set(id, window.setTimeout(() => el.pause(), 3000));
+    });
   }
 
   /** a material's running bed: what to stop, and its drive gains, so it can be taken down */
@@ -191,6 +243,10 @@ export class AudioEngine {
 
   /** when each sounding bubble-wrap snap ends (to cap how many overlap) */
   private snaps: number[] = [];
+  /** ice cracks still sounding (end times) and the last one's start: caps overlap so fast taps never pile up */
+  private iceHits: number[] = [];
+  private iceLast = 0;
+  private iceSeed = 0;
   /** bed layers that follow a live value from the scene */
   private drives = new Map<DriveId, GainNode[]>();
   /** A live value from the scene (0..1), eased: bed layers marked follow ride it. */
@@ -298,6 +354,9 @@ export class AudioEngine {
   }
 
   dispose() {
+    this.files.forEach((el) => el.pause());
+    this.files.clear();
+    this.filePause.forEach((t) => clearTimeout(t));
     if (this.timer) clearInterval(this.timer);
     if (this.suspendTimer) clearTimeout(this.suspendTimer);
     this.timer = null;
@@ -408,6 +467,8 @@ export class AudioEngine {
   private revive() {
     // the music stream can be stopped by the system too (a call, another app): pick it up again
     if (this.enabled && this.musicWanted && this.musicEl?.paused) void this.musicEl.play().catch(() => {});
+    const fileEl = this.currentMaterial ? this.files.get(this.currentMaterial) : undefined;
+    if (this.enabled && fileEl?.paused) void fileEl.play().catch(() => {});
     const ctx = this.ctx;
     if (!ctx || !this.enabled || ctx.state === 'running' || ctx.state === 'closed') return;
     if (performance.now() - this.resumeAt < 800) return;
@@ -822,6 +883,87 @@ export class AudioEngine {
             .connect(this.filter('lowpass', 300))
             .connect(this.env(ts, 0.06, 0.35, v.settle * amp, out));
         }
+        break;
+      }
+      case 'icecrack': {
+        // Real ice is not one click: the crack starts with a crisp snap, runs through the block as a
+        // quick uneven chain of ticks (faster, then slower, like a root branching), knocks woodily where
+        // it hits a flaw, and the whole body answers with a low groan. Lake ice adds a falling "pew".
+        // Mostly in the 150-900 Hz body of the sound; the snap alone reaches higher, rolled off.
+        const now = ctx.currentTime;
+        this.iceHits = this.iceHits.filter((x) => x > now);
+        if (t - this.iceLast < 0.09 || this.iceHits.length >= 3) break; // cooldown + polyphony cap
+        this.iceLast = t;
+        this.iceSeed = (this.iceSeed + 1 + Math.floor(Math.random() * 3)) % 7; // no two in a row alike
+        const pitch = rnd(0.86, 1.14) * (1 + (this.iceSeed - 3) * 0.025);
+        // repeats in a burst come out a little quieter, so a flurry of taps never builds up
+        const crowd = 1 / (1 + this.iceHits.length * 0.45);
+        const a = v.amp * amp * crowd * (touch ? 1 : 0.45);
+        // 1. the snap
+        this.burst(this.nb.white, t, 0.006)
+          .connect(this.filter('bandpass', 1700 * pitch, 0.8))
+          .connect(this.filter('lowpass', 3200))
+          .connect(this.env(t, 0.0015, 0.03, a * 0.55, out));
+        // 2. the crack running: ticks whose spacing speeds up, then slows as it dies out
+        const n = touch ? Math.round(rnd(9, 16)) : Math.round(rnd(3, 6));
+        let ti = t + 0.012;
+        for (let i = 0; i < n; i++) {
+          const x = i / Math.max(1, n - 1);
+          ti += (0.006 + 0.05 * Math.pow(Math.abs(x - 0.35), 1.6)) * rnd(0.6, 1.5);
+          const dur = rnd(0.003, 0.012);
+          const lv = a * (1 - 0.7 * x) * rnd(0.45, 1);
+          this.burst(this.nb.white, ti, dur)
+            .connect(this.filter('bandpass', rnd(260, 900) * pitch, rnd(4, 9)))
+            .connect(this.env(ti, 0.001, dur + 0.02, lv * 0.9, out));
+          // 3. a woody knock where it meets a flaw: the "root" in the sound
+          if (Math.random() < 0.28) {
+            const o = ctx.createOscillator();
+            o.type = 'sine';
+            const f = rnd(120, 190) * pitch;
+            o.frequency.setValueAtTime(f * 1.25, ti);
+            o.frequency.exponentialRampToValueAtTime(f, ti + 0.03);
+            o.connect(this.env(ti, 0.002, 0.07, lv * 0.7, out));
+            o.start(ti);
+            o.stop(ti + 0.12);
+          }
+        }
+        // 4. the groan: the block flexing, a rough low tone gliding down, slowly wavering
+        const gd = touch ? rnd(0.45, 0.8) : rnd(0.3, 0.5);
+        const gt = t + 0.03;
+        const g0 = rnd(150, 210) * pitch;
+        const gr = ctx.createOscillator();
+        gr.type = 'sawtooth';
+        gr.frequency.setValueAtTime(g0, gt);
+        gr.frequency.exponentialRampToValueAtTime(g0 * 0.82, gt + gd);
+        const wob = ctx.createOscillator();
+        const wobG = ctx.createGain();
+        wob.frequency.value = rnd(9, 17); // the grain of the creak
+        wobG.gain.value = g0 * 0.05;
+        wob.connect(wobG).connect(gr.frequency);
+        gr.connect(this.filter('bandpass', 320 * pitch, 2.5))
+          .connect(this.filter('lowpass', 700))
+          .connect(this.env(gt, 0.05, gd, a * 0.32, out));
+        gr.start(gt);
+        wob.start(gt);
+        gr.stop(gt + gd + 0.1);
+        wob.stop(gt + gd + 0.1);
+        // 5. lake ice's "pew": sound running along the sheet, high falling to low (touch only, often)
+        if (touch && Math.random() < 0.55) {
+          const pt = t + rnd(0.02, 0.08);
+          const pw = ctx.createOscillator();
+          pw.type = 'sine';
+          pw.frequency.setValueAtTime(rnd(1000, 1300) * pitch, pt);
+          pw.frequency.exponentialRampToValueAtTime(rnd(280, 380) * pitch, pt + 0.22);
+          pw.connect(this.env(pt, 0.004, 0.24, a * 0.16, out));
+          pw.start(pt);
+          pw.stop(pt + 0.35);
+        }
+        // 6. settling: a soft low shuffle as the pieces bed in
+        const st = t + rnd(0.18, 0.3);
+        this.burst(this.nb.brown, st, 0.5)
+          .connect(this.filter('lowpass', 260))
+          .connect(this.env(st, 0.08, 0.42, a * 0.4, out));
+        this.iceHits.push(t + Math.max(gd, 0.5) + 0.1);
         break;
       }
       case 'snap': {

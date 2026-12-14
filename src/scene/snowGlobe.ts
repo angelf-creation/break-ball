@@ -432,7 +432,7 @@ export class SnowGlobe extends Creature {
       const top = Math.sqrt(Math.max(R_IN * R_IN - x * x - z * z, 0)) - 0.04;
       const hh = Math.min(h, top - y);
       if (hh < 0.08) return;
-      const geo = firGeometry(hh, r * (hh / h), 6, 0.75, i * 7.3, dark, light);
+      const geo = firGeometry(hh, r * (hh / h), 6, 0.5, i * 7.3, dark, light); // snow on the tips only, so the tree's form reads
       const m = new THREE.Mesh(geo, firMat);
       m.position.set(x, y, z);
       m.rotation.y = hash(i + 4) * 6.28;
@@ -559,10 +559,11 @@ export class SnowGlobe extends Creature {
         grp.add(mesh);
         return mesh;
       };
-      // [jacket, trousers, hat]: mostly white suits, as in the reference, a few in colour
+      // [jacket, trousers, hat]: classic painted-figurine colours, every jacket in a clear colour and
+      // dark trousers, so each little skier reads against the white snow (white suits vanished)
       const outfits: [string, string, string][] = [
-        ['#eef0f3', '#eef0f3', '#22252c'], ['#2a5bd7', '#1d2433', '#e9e6e0'], ['#eef0f3', '#d9dce2', '#b3122a'],
-        ['#e9e6e0', '#3a3f4a', '#2a5bd7'], ['#1d3f8a', '#eef0f3', '#eef0f3'], ['#eef0f3', '#eef0f3', '#1d2433'], ['#b3122a', '#20242c', '#eef0f3'],
+        ['#c8202f', '#1d2433', '#f2efe8'], ['#1f56c9', '#20242c', '#d8322b'], ['#e0a21b', '#2a2e38', '#1d2433'],
+        ['#1d7a4a', '#1d2433', '#f2efe8'], ['#7a2f8f', '#20242c', '#e0a21b'], ['#d8551f', '#2a2e38', '#1f56c9'], ['#0f6f8c', '#1d2433', '#c8202f'],
       ];
       const skins = ['#e8c4a8', '#c99a76', '#8d5a3c', '#f0d2bc', '#b07a56', '#e2b796', '#6e4630'];
       const dark = mat('#1c1f26', 0.45), skiM = mat('#2b2f3a', 0.4), gog = mat('#d08a2a', 0.2), poleM = mat('#3a3d45', 0.35);
@@ -882,7 +883,7 @@ export class SnowGlobe extends Creature {
       const dz = 0.01, dxp = trackX(z + dz) - trackX(z);
       sk.rotation.y = Math.atan2(dxp, dz);
       const vis = smooth(0, 0.06, ph) * smooth(1, 0.92, ph);
-      sk.scale.setScalar(Math.max(0.001, vis) * 1.6);
+      sk.scale.setScalar(Math.max(0.001, vis) * 1.85);
     });
   }
 

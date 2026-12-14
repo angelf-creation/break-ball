@@ -56,6 +56,18 @@ export class GoldTitle {
   private size = new THREE.Vector3(1, 1, 1);
   private disposed = false;
   private reduced: boolean;
+  // ---- touch / pointer response: a warm light follows the finger, the word leans toward it ----
+  /** a small warm lamp in front of the letters, moved by the pointer */
+  private lamp = new THREE.PointLight(0xffc27a, 0, 0, 1.6);
+  private pTarget = new THREE.Vector2(); // pointer over the word, -1..1
+  private glowTarget = 0; // 0 idle, 0.6 hovered, 1 pressed
+  private glow = 0;
+  private lit = new THREE.Vector2(); // where the lamp is, damped
+  // spring for the lean (critically damped-ish, so it settles without a bounce you notice)
+  private lean = new THREE.Vector2();
+  private leanV = new THREE.Vector2();
+  private last = performance.now();
+  private pressTimer = 0;
 
   constructor(private host: HTMLElement, private opts: GoldTitleOptions) {
     this.reduced = opts.reducedMotion;
@@ -91,8 +103,20 @@ export class GoldTitle {
       envMapIntensity: 1.15,
     });
 
+    this.lamp.position.set(0, 0, 1.2);
+    this.scene.add(this.lamp);
+
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
+    // the sign takes touches itself (the overlay around it does not)
+    host.style.pointerEvents = 'auto';
+    host.style.touchAction = 'manipulation';
+    host.addEventListener('pointermove', this.onMove);
+    host.addEventListener('pointerenter', this.onMove);
+    host.addEventListener('pointerdown', this.onDown);
+    host.addEventListener('pointerup', this.onUp);
+    host.addEventListener('pointercancel', this.onLeave);
+    host.addEventListener('pointerleave', this.onLeave);
     this.load();
   }
 
@@ -139,6 +163,34 @@ export class GoldTitle {
     }
   }
 
+  private setPointer(e: PointerEvent) {
+    const r = this.host.getBoundingClientRect();
+    this.pTarget.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+    this.pTarget.clampScalar(-1, 1);
+  }
+  private onMove = (e: PointerEvent) => {
+    this.setPointer(e);
+    // a mouse hovering warms it a little; a finger only lights it while it touches
+    if (e.pointerType === 'mouse' && this.glowTarget < 0.6) this.glowTarget = 0.6;
+  };
+  private onDown = (e: PointerEvent) => {
+    this.setPointer(e);
+    this.glowTarget = 1;
+    clearTimeout(this.pressTimer);
+  };
+  private onUp = (e: PointerEvent) => {
+    // a tap glows, then eases back; never a stuck hover on touch screens
+    clearTimeout(this.pressTimer);
+    this.pressTimer = window.setTimeout(() => {
+      this.glowTarget = e.pointerType === 'mouse' ? 0.6 : 0;
+    }, 260);
+  };
+  private onLeave = () => {
+    clearTimeout(this.pressTimer);
+    this.glowTarget = 0;
+    this.pTarget.set(0, 0);
+  };
+
   setReducedMotion(v: boolean) {
     this.reduced = v;
     this.render();
@@ -164,11 +216,28 @@ export class GoldTitle {
 
   private render() {
     if (!this.mesh || this.disposed) return;
-    const t = (performance.now() - this.t0) / 1000;
+    const now = performance.now();
+    const t = (now - this.t0) / 1000;
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
     const m = this.reduced ? 0 : 1;
+    // light: eased in and out (frame-rate independent), slower to fade than to rise, like a warm bulb
+    const kGlow = 1 - Math.exp(-dt * (this.glowTarget > this.glow ? 6 : 2.2));
+    this.glow += (this.glowTarget - this.glow) * kGlow;
+    this.lit.lerp(this.pTarget, 1 - Math.exp(-dt * 7));
+    const hw = this.size.x / 2, hh = this.size.y / 2;
+    this.lamp.position.set(this.lit.x * hw * 0.9, this.lit.y * hh * 1.4, 0.9);
+    this.lamp.intensity = this.glow * 2.6;
+    this.material.envMapIntensity = 1.15 + this.glow * 0.35;
+    // the lean: a soft spring toward the pointer (a few degrees), then home when it leaves
+    const goal = this.glowTarget > 0 ? this.pTarget : this.pTarget.set(0, 0);
+    const k = 40, c = 2 * Math.sqrt(k) * 0.9;
+    this.leanV.x += (k * (goal.x - this.lean.x) - c * this.leanV.x) * dt;
+    this.leanV.y += (k * (goal.y - this.lean.y) - c * this.leanV.y) * dt;
+    this.lean.addScaledVector(this.leanV, dt);
     // a slow, small sway: enough to let the highlights travel, never a spin
-    this.mesh.rotation.y = m * Math.sin(t * 0.35) * 0.05; // small, so the word stays level and centred
-    this.mesh.rotation.x = 0.1 + m * Math.sin(t * 0.27) * 0.05;
+    this.mesh.rotation.y = m * (Math.sin(t * 0.35) * 0.05 + this.lean.x * 0.09); // small, so the word stays level and centred
+    this.mesh.rotation.x = 0.1 + m * (Math.sin(t * 0.27) * 0.05 - this.lean.y * 0.1);
     // rock the studio, never spin it: the warm wall stays in front, the strips slide across
     this.scene.environmentRotation.y = m * Math.sin(t * 0.22) * 0.45;
     this.renderer.render(this.scene, this.camera);
@@ -176,13 +245,23 @@ export class GoldTitle {
 
   private loop = () => {
     if (this.disposed) return;
-    if (!document.hidden && !this.reduced) this.render();
+    // reduced motion: still, but the light still answers a touch
+    // hidden (another material is showing): no drawing at all until it is back
+    const shown = this.host.offsetParent !== null;
+    if (shown && !document.hidden && (!this.reduced || this.glow > 0.002 || this.glowTarget > 0)) this.render();
     this.raf = requestAnimationFrame(this.loop);
   };
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.pressTimer);
+    this.host.removeEventListener('pointermove', this.onMove);
+    this.host.removeEventListener('pointerenter', this.onMove);
+    this.host.removeEventListener('pointerdown', this.onDown);
+    this.host.removeEventListener('pointerup', this.onUp);
+    this.host.removeEventListener('pointercancel', this.onLeave);
+    this.host.removeEventListener('pointerleave', this.onLeave);
     this.ro.disconnect();
     this.mesh?.geometry.dispose();
     this.material.dispose();

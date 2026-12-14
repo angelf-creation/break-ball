@@ -73,6 +73,9 @@ export type VoiceSpec =
   | { voice: 'crackle'; ticks: Pair; spread: number; band: [number, number]; settle: number; amp: number; /** filter width: low = broad, hard cracks (default 3, narrow ticks) */ q?: number; /** seconds between ticks (default 0.008..0.03); even, slow spacing reads as a creak */ gap?: [number, number] }
   /** bubble-wrap pop: a soft rounded tick, a round hollow body that settles in pitch, a short crinkle */
   | { voice: 'snap'; body: [number, number]; amp: number }
+  /** ice cracking: a crisp snap, a crack running through (rooty ticks with woody knocks), a low groan
+   *  of the ice body, the "pew" of a lake-ice crack on a touch, and a soft settle. Varies every time. */
+  | { voice: 'icecrack'; amp: number }
   /** a distant bird: a few quick whistled notes, each a short pitch sweep */
   | { voice: 'chirp'; range: [number, number]; count: Pair; amp: number }
   /** a thick, slow bubble (glue, lava, honey): a low tone that rises as it opens, with a wet squelch */
@@ -86,6 +89,9 @@ export interface SoundSpec {
   event: VoiceSpec;
   /** average ambient events per second (session mode slows this further) */
   rate: number;
+  /** optional recording under public/ (e.g. 'audio/fireplace.m4a'), streamed on loop with the bed.
+   *  If the file is missing or cannot play, the synthesised bed simply plays on its own. */
+  file?: string;
   /** extra one-shots the scene triggers by name */
   cues?: Partial<Record<CueId, VoiceSpec>>;
 }

@@ -15,6 +15,7 @@ import { soundLevel } from '../audio/level';
 import { VideoSource, VIDEO_DISC } from './videoSource';
 import { InkSim } from './inkSim';
 import { SnowGlobe } from './snowGlobe';
+import type { Fireplace } from './fireplace';
 import { SkyBall } from './skyBall';
 import { makeFrostTexture, makeRootTexture, makeSphereLattice } from './growth';
 import { buildCreature, CREATURE_KEYS, type Creature, type CreatureKey } from './creatures';
@@ -189,6 +190,8 @@ export class OrbScene {
     uBreathGlow: { value: new THREE.Vector4() },
     uBreathSpin: { value: 0 },
     uWrap: { value: 0 },
+    uWrapPull: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uWrapDrag: { value: new THREE.Vector3() },
     uInk: { value: 0 },
     uInkTex: { value: null as THREE.Texture | null },
     uWrapMap: { value: null as THREE.Texture | null },
@@ -311,6 +314,7 @@ export class OrbScene {
   private pressed = false;
   private pressT = 0;
   private dent = 0;
+  private dentS = { x: 0, v: 0 };
   private artOn = 0;
   private printOn = 0;
   /** adaptive resolution: drops a step when frames run long */
@@ -406,6 +410,13 @@ export class OrbScene {
   private ferroSwayW = 0.9;
   private ferroSwayAmt = 0.18;
   private ferroDir = new THREE.Vector3(0, 0, 1);
+  /** Bubble Wrap's pull: where it follows the finger (with a viscous lag), how hard (an elastic
+   *  spring that overshoots once on release), and the drag's velocity that the peak trails */
+  private wrapDir = new THREE.Vector3(0, 0, 1);
+  private wrapPrev = new THREE.Vector3(0, 0, 1);
+  private wrapAmp = { x: 0, v: 0 };
+  private wrapVel = new THREE.Vector3();
+  private wrapTmp = new THREE.Vector3();
   /** Sky: the sun's elevation (eased), its direction in the ball, when the next bird may sing */
   private sunEl = 20;
   private sunDir = new THREE.Vector3(0, 0.6, 0.5);
@@ -807,7 +818,7 @@ export class OrbScene {
       this.video.resumeOnGesture();
       return;
     }
-    // Frost on Window: the glass frosts over where it is touched
+    // Frost: the glass frosts over where it is touched
     if (this.gen.frost > 0.5 && strength > 0.8) {
       this.U.uFrostTouch.value[this.frostIdx].set(dir.x, dir.y, dir.z, this.patternTime);
       this.frostIdx = (this.frostIdx + 1) % this.U.uFrostTouch.value.length;
@@ -823,6 +834,8 @@ export class OrbScene {
     }
     // Sky: a touch is a small gust where it lands (drags add more in onMove)
     if (this.gen.sky > 0.3) (this.creatures.get('sky') as SkyBall | undefined)?.touch(dir, 0, 0);
+    // Fireplace: a touch stirs the fire (a flare and a shower of sparks)
+    if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 0.8 : 0.25 * strength);
     // Winter Globe: a touch is a little shake of the globe
     if (this.gen.globe > 0.5) {
       const globe = this.creatures.get('globe') as SnowGlobe | undefined;
@@ -1123,7 +1136,8 @@ export class OrbScene {
     const j = this.jelly;
     // spring stiffness per material: pillow's slow cushioned bounce, mercury's quick settle
     this.spring = sp > 0 ? sp : 38;
-    const kS = this.spring, cS = (3.2 + 10 * this.gen.sss) * Math.sqrt(kS / 38); // the pillow never bounces
+    // the pillow: soft and light, one gentle buoyant rebound (damping ratio ~0.55), never a heavy sag
+    const kS = this.spring, cS = (3.2 + 3.5 * this.gen.sss) * Math.sqrt(kS / 38);
     const steps = 3; // small steps: smooth even when a frame runs long
     for (let k = 0; k < steps; k++) {
       const h = simDt / steps;
@@ -1234,9 +1248,13 @@ export class OrbScene {
       U.uBreathGlow.value.set(this.breathCol.r, this.breathCol.g, this.breathCol.b, this.sessionW * (s.comfort ? 0.07 : 0.11));
     }
     const glow = Math.min(0.9, this.openGlow + this.sessionW * (0.1 + 0.1 * this.breath));
-    // the pillow's hollow: sinks quickly under the hand, fills out slowly
-    this.dent = damp(this.dent, this.pressed ? 1 : 0, this.pressed ? 6 : 0.9, dt);
-    U.uDent.value.w = Math.max(this.dent, Math.min(1, this.disperse * 0.5) * (this.pressed ? 1 : 0.4));
+    // the pillow's hollow: it gives under the hand at once, and on release the filling lofts back
+    // up with a little overshoot (a soft puff above the surface), then settles: feathers, not foam
+    if (this.pressed) springTo(this.dentS, 1, 9, 0.95, dt);
+    else springTo(this.dentS, 0, 4.2, 0.5, dt);
+    this.dent = this.dentS.x;
+    const other = Math.min(1, this.disperse * 0.5) * (this.pressed ? 1 : 0.4);
+    U.uDent.value.w = Math.abs(this.dent) > other ? this.dent : other;
 
     // sound: what is heard becomes slow waves and shimmer. Silent, it keeps a faint pulse of
     // its own, so it is never dead; reduced motion keeps it fainter still.
@@ -1328,6 +1346,10 @@ export class OrbScene {
         const spinObj = this.tmpV.set(this.spin.x, this.spin.y, 0).applyQuaternion(this.group.quaternion.clone().invert());
         (c as SnowGlobe).update(dt * (0.5 + 0.5 * this.pace), spinObj, reduced);
       }
+      if (key === 'fire' && w > 0.002) {
+        const camLocal = c.group.worldToLocal(this.tmpV.copy(this.camera.position));
+        (c as Fireplace).update(dt * (0.5 + 0.5 * this.pace), camLocal, reduced);
+      }
       if (w > 0.002 && (key === 'nebula' || key === 'crack')) {
         c.group.updateMatrixWorld(true);
         U.uInvModel.value.copy(c.group.matrixWorld).invert();
@@ -1384,6 +1406,20 @@ export class OrbScene {
       U.uInkTex.value = this.ink.texture;
     }
     U.uWrap.value = g.wrap;
+    if (g.wrap > 0.001) {
+      const held = this.pressed;
+      const p = U.uPoke.value as THREE.Vector3;
+      if (held && p.y < 5) this.wrapDir.lerp(p, 1 - Math.exp(-dt * 9)).normalize(); // follows, a touch behind
+      // pressed: stretch out over a moment; released: spring back with one soft overshoot, then rest
+      springTo(this.wrapAmp, held ? 1 : 0, held ? 6 : 7.5, held ? 0.9 : 0.42, dt);
+      const v = this.wrapTmp.subVectors(this.wrapDir, this.wrapPrev).divideScalar(Math.max(dt, 1e-3));
+      this.wrapPrev.copy(this.wrapDir);
+      this.wrapVel.lerp(v, 1 - Math.exp(-dt * 6));
+      const sp = this.wrapVel.length();
+      const lag = sp > 0.0001 ? (-0.12 * Math.tanh(sp * 0.9)) / sp : 0; // trails behind the motion, capped
+      U.uWrapDrag.value.copy(this.wrapVel).multiplyScalar(reduced ? lag * 0.5 : lag);
+      U.uWrapPull.value.set(this.wrapDir.x, this.wrapDir.y, this.wrapDir.z, this.wrapAmp.x * (reduced ? 0.5 : 1));
+    }
     if (g.wrap > 0.001) {
       if (!this.wrapL) {
         this.wrapL = makeSphereLattice(460);
@@ -1649,6 +1685,9 @@ export class OrbScene {
       .multiply(this.tmpC2.setRGB(1, 1, 1).lerp(this.lightColor, 0.38).multiplyScalar(this.lightInt).add(this.ambient));
 
     this.bloom.strength = (s.comfort ? 0.6 : 1) * (0.4 - ganz * 0.22 - this.sessionW * 0.1 + f.disc * 0.12 + U.uBloom.value * 0.3 + this.holdW * 0.06);
+    // the fire: a tight warm glow round the flames only; the wide bloom would wash the dark glass brown
+    this.bloom.radius = 0.55 - 0.4 * this.gen.fire;
+    this.bloom.strength *= 1 - 0.45 * this.gen.fire;
     U.uBleedAmt.value += U.uBloom.value * 0.14;
 
     this.composer.render(dt);

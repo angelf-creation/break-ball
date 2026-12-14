@@ -3,7 +3,7 @@ export type MaterialId =
   | 'ice'
   | 'flower' | 'mushroom' | 'root' | 'medusa' | 'pillow'
   | 'bubble' | 'ferro' | 'sky' | 'frost'
-  | 'snow' | 'starfall' | 'wrap' | 'ink';
+  | 'snow' | 'starfall' | 'wrap' | 'ink' | 'fire';
 export type PatternId = 'opcell' | 'moire' | 'cymatic' | 'ganzfeld';
 export type ArtistId = 'default' | 'turrell' | 'janssens' | 'cruzdiez' | 'eliasson' | 'pashgian' | 'corse';
 export type SessionId = 'free' | 'm5' | 'm15' | 'm42' | 'm60';
@@ -18,7 +18,7 @@ export type VideoKind = 'desktop' | 'phone';
 
 export const MATERIAL_ORDER: MaterialId[] = [
   'default', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'sky', 'water', 'ferro', 'powder',
-  'ice', 'frost', 'snow', 'starfall',
+  'ice', 'frost', 'snow', 'fire', 'starfall',
   'flower', 'mushroom', 'root', 'medusa', 'pillow', 'wrap',
 ];
 export const PATTERN_ORDER: PatternId[] = ['opcell', 'moire', 'cymatic', 'ganzfeld'];
@@ -41,6 +41,8 @@ export interface AppState {
   comfort: boolean;
   /** the Winter Globe's Christmas music: on unless switched off there (persisted); it never plays elsewhere */
   musicOn: boolean;
+  /** the music's own level, 0..1 (persisted), under the master volume */
+  musicVolume: number;
   time: { live: boolean; scrubHour: number };
   /** chosen from the viewport (phone on narrow/touch screens); not a user setting */
   activeVideo: VideoKind;

@@ -294,6 +294,7 @@ export function useAudioSync(audio: AudioEngine) {
     let prev = store.get();
     audio.setVolume(prev.sound.volume);
     audio.setMix(prev.mix);
+    audio.setMusicVolume(prev.musicVolume);
     audio.setMusicOn(prev.musicOn && prev.sound.enabled && prev.material === 'snow');
     // the song picker is gone: free the space a song chosen earlier took on this device
     try {
@@ -308,6 +309,7 @@ export function useAudioSync(audio: AudioEngine) {
         else audio.disable();
       }
       if (s.sound.volume !== prev.sound.volume) audio.setVolume(s.sound.volume);
+      if (s.musicVolume !== prev.musicVolume) audio.setMusicVolume(s.musicVolume);
       if (s.material !== prev.material) audio.setMaterial(s.material);
       if (s.mix !== prev.mix) audio.setMix(s.mix);
       // the Christmas music belongs to the Winter Globe: it plays only while the globe is chosen

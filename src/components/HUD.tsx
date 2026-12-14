@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
 import { setMusicOn, store, useStore } from '../state/store';
 import { ArtistPicker, MaterialPicker, PatternPicker, SpeakerIcon } from './Controls';
 import { Sessions } from './Sessions';
@@ -10,13 +10,27 @@ import { HistoryCard } from './HistoryCard';
 import { BreathIndicator, SessionToast } from './BreathIndicator';
 import { CircleButton, IconButton, Label, Panel, glass, glassBtn } from './ui';
 
+/**
+ * True from the first time the Winter Globe is shown. The gold sign has its own WebGL context:
+ * it is created once and then only hidden, since destroying and re-creating contexts on every
+ * material switch can make the browser block WebGL for the page.
+ */
+function useGlobeSeen() {
+  const globe = useStore((s) => s.material === 'snow');
+  const [seen, setSeen] = useState(globe);
+  useEffect(() => {
+    if (globe) setSeen(true);
+  }, [globe]);
+  return { globe, seen };
+}
+
 /** During a session the extra HUD dims; hover/focus brings it back. */
-function Dimmable({ children, className = '', level = 'strong' }: { children: ReactNode; className?: string; level?: 'strong' | 'soft' }) {
+function Dimmable({ children, className = '', level = 'strong', style }: { children: ReactNode; className?: string; level?: 'strong' | 'soft'; style?: CSSProperties }) {
   const active = useStore((s) => s.session.id !== 'free');
   // session surface: the orb, its breath word and the timer; everything else nearly disappears
   const dim = level === 'strong' ? 'opacity-[0.05]' : 'opacity-30';
   return (
-    <div className={`transition-opacity duration-2000 ${active ? `${dim} hover:opacity-100 focus-within:opacity-100` : 'opacity-100'} ${className}`}>
+    <div style={style} className={`transition-opacity duration-2000 ${active ? `${dim} hover:opacity-100 focus-within:opacity-100` : 'opacity-100'} ${className}`}>
       {children}
     </div>
   );
@@ -55,13 +69,34 @@ function CalendarButton() {
   );
 }
 
+/** Closes the sound panel on a tap or click anywhere outside it (and outside its button), or on Escape. */
+function useDismissSound(panel: RefObject<HTMLElement | null>) {
+  const open = useStore((s) => s.mixerOpen);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (panel.current?.contains(t) || t?.closest?.('[data-sound-toggle]')) return;
+      store.set({ mixerOpen: false });
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && store.set({ mixerOpen: false });
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open, panel]);
+}
+
 function SoundButton() {
   const open = useStore((s) => s.mixerOpen);
   const on = useStore((s) => s.sound.enabled);
   return (
     <CircleButton
       size={40}
-      aria-label="Sound and mixer"
+      data-sound-toggle
+      aria-label={on ? 'Sound on: volume and mixer' : 'Sound off: volume and mixer'}
       aria-expanded={open}
       onClick={() => store.set((s) => ({ mixerOpen: !s.mixerOpen, calendarOpen: false }))}
       className={on ? 'text-white/90' : ''}
@@ -97,18 +132,26 @@ function MusicButton() {
 
 function DesktopHUD() {
   const mixerOpen = useStore((s) => s.mixerOpen);
+  const soundRef = useRef<HTMLDivElement>(null);
+  useDismissSound(soundRef);
   const calendarOpen = useStore((s) => s.calendarOpen);
-  const globe = useStore((s) => s.material === 'snow');
+  const { globe, seen } = useGlobeSeen();
   return (
     <>
       {/* on the Winter Globe, "Happy Holidays!" in liquid gold above the globe takes the title's place */}
-      {globe ? (
-        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30">
+      {seen && (
+        // sits just above the globe (the scene publishes its centre and radius as --orb-y / --orb-r),
+        // 36px clear of the glass, but never higher than the top bar's line
+        <div
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 ${globe ? '' : 'hidden'}`}
+          style={{ top: 'max(16px, calc(var(--orb-y, 400px) - var(--orb-r, 180px) - 36px - min(60px, (100vw - 440px) / 10.6)))' }}
+        >
           <Dimmable level="soft">
             <HolidayGreeting height={60} className="max-w-[calc(100vw-440px)]" />
           </Dimmable>
         </div>
-      ) : (
+      )}
+      {!globe && (
         <div className="absolute top-6 left-7 z-20 pointer-events-none">
           <Wordmark />
         </div>
@@ -123,6 +166,7 @@ function DesktopHUD() {
       </div>
       {/* sound panel: shown or hidden */}
       <div
+        ref={soundRef}
         className={`${glass} absolute top-[76px] right-[296px] z-30 w-[320px] max-h-[calc(100vh-96px)] overflow-y-auto no-scrollbar rounded-panel px-7 py-6 transition-all duration-500 ${
           mixerOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
@@ -179,12 +223,12 @@ function DesktopHUD() {
 }
 
 type Tab = 'material' | 'pattern' | 'artist' | 'session' | 'sound';
-const TABS: { id: Tab; label: string }[] = [
+// Sound is not a text tab on phones (it clipped to "Soun"): it is the speaker icon in the header
+const TABS: { id: Exclude<Tab, 'sound'>; label: string }[] = [
   { id: 'material', label: 'Material' },
   { id: 'pattern', label: 'Pattern' },
   { id: 'artist', label: 'Artist' },
   { id: 'session', label: 'Sessions' },
-  { id: 'sound', label: 'Sound' },
 ];
 
 /**
@@ -196,12 +240,19 @@ function MobileHUD() {
   const [tab, setTab] = useState<Tab | null>(null);
   const historyShown = useStore((s) => s.historyOpen && s.session.id === 'free');
   const calendarOpen = useStore((s) => s.calendarOpen);
-  const globe = useStore((s) => s.material === 'snow');
+  const { globe, seen } = useGlobeSeen();
+  const mixerOpen = useStore((s) => s.mixerOpen);
   const stackRef = useRef<HTMLDivElement>(null);
+  const soundRef = useRef<HTMLDivElement>(null);
+  useDismissSound(soundRef);
   // one sheet at a time: opening the calendar closes whichever tab was open
   useEffect(() => {
     if (calendarOpen) setTab(null);
   }, [calendarOpen]);
+  // the header's speaker icon opens the sound sheet; any other tab closes it
+  useEffect(() => {
+    setTab((cur) => (mixerOpen ? 'sound' : cur === 'sound' ? null : cur));
+  }, [mixerOpen]);
 
   useEffect(() => {
     const el = stackRef.current;
@@ -218,15 +269,28 @@ function MobileHUD() {
       <div className="absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-end px-4 gap-2">
         <Dimmable level="soft" className="shrink-0 flex items-center gap-2">
           <MusicButton />
+          <SoundButton />
           <CalendarButton />
           <HistoryButton />
         </Dimmable>
       </div>
 
       {/* on the Winter Globe, "Happy Holidays!" above the globe takes the title's place */}
-      <Dimmable level="soft" className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+74px)] z-20 px-5 flex justify-center text-center">
-        {globe ? <HolidayGreeting height={46} className="max-w-[calc(100vw-40px)]" /> : <Wordmark />}
-      </Dimmable>
+      {seen && (
+        // just above the globe, 24px clear of the glass, never up into the button row
+        <Dimmable
+          level="soft"
+          className={`pointer-events-none absolute inset-x-0 z-20 px-5 flex justify-center ${globe ? '' : '!hidden'}`}
+          style={{ top: 'max(calc(env(safe-area-inset-top) + 66px), calc(var(--orb-y, 400px) - var(--orb-r, 170px) - 24px - min(46px, (100vw - 40px) / 10.6)))' }}
+        >
+          <HolidayGreeting height={46} className="max-w-[calc(100vw-40px)]" />
+        </Dimmable>
+      )}
+      {!globe && (
+        <Dimmable level="soft" className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+74px)] z-20 px-5 flex justify-center text-center">
+          <Wordmark />
+        </Dimmable>
+      )}
 
       <Dimmable className="absolute left-0 right-0 bottom-0 z-20">
         <div
@@ -244,6 +308,7 @@ function MobileHUD() {
         )}
         {/* sound sheet: always mounted, shown when the Sound tab is open */}
         <div
+          ref={soundRef}
           className={`${glass} rounded-panel overflow-y-auto no-scrollbar transition-all duration-500 ease-out ${
             tab === 'sound' ? 'max-h-[56vh] opacity-100 px-6 py-6 mb-3' : 'max-h-0 opacity-0 p-0 mb-0 border-transparent pointer-events-none'
           }`}
@@ -271,7 +336,7 @@ function MobileHUD() {
               aria-expanded={tab === t.id}
               onClick={() => {
                 setTab((cur) => (cur === t.id ? null : t.id));
-                store.set({ calendarOpen: false });
+                store.set({ calendarOpen: false, mixerOpen: false });
               }}
               className={`flex-1 min-w-0 rounded-btn px-1 py-3 text-[12px] ${
                 tab === t.id ? glassBtn(true) : `${glassBtn(false)} text-white/75`

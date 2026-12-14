@@ -158,7 +158,7 @@ export function CalendarCard() {
                     · {sceneName(e.material)}
                   </span>
                   <span className="shrink-0 text-[11.5px] text-white/65 tabular-nums">
-                    {BREATH_BY_ID[e.breath]?.label ?? e.breath} ·{' '}
+                    {BREATH_BY_ID[e.breath]?.label ?? e.breath.charAt(0).toUpperCase() + e.breath.slice(1)} ·{' '}
                     {new Date(e.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </li>

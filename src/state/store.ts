@@ -33,6 +33,7 @@ const LEN_KEY = 'break-ball.length';
 const MIX_KEY = 'break-ball.mix';
 export const COMFORT_KEY = 'break-ball.comfort';
 const MUSIC_KEY = 'break-ball.music-on';
+const MUSIC_VOL_KEY = 'break-ball.music-volume';
 export const DEFAULT_MIX: MixLevels = {
   orb: 0.8, rain: 0, wind: 0, waves: 0, birdsong: 0, tone40: 0, tone136: 0, binaural: 0, breath: 0.5,
 };
@@ -62,6 +63,16 @@ export function setMusicOn(v: boolean) {
     /* ignore */
   }
   store.set((s) => ({ musicOn: v, sound: v && !s.sound.enabled ? { ...s.sound, enabled: true } : s.sound }));
+}
+/** the music's own volume (0..1), kept for next time */
+export function setMusicVolume(v: number) {
+  const c = Math.min(1, Math.max(0, v));
+  try {
+    window.localStorage.setItem(MUSIC_VOL_KEY, JSON.stringify(c));
+  } catch {
+    /* ignore */
+  }
+  store.set((s) => ({ musicVolume: c, sound: c > 0 && !s.sound.enabled ? { ...s.sound, enabled: true } : s.sound }));
 }
 /** comfort mode, kept for next time */
 export function setComfort(v: boolean) {
@@ -109,6 +120,7 @@ const initial: AppState = {
   sound: { enabled: false, volume: 0.6 },
   comfort: typeof window !== 'undefined' ? load<boolean>(COMFORT_KEY, false, (v) => typeof v === 'boolean') : false,
   musicOn: typeof window !== 'undefined' ? load<boolean>(MUSIC_KEY, true, (v) => typeof v === 'boolean') : true,
+  musicVolume: typeof window !== 'undefined' ? load<number>(MUSIC_VOL_KEY, 0.7, (v) => typeof v === 'number' && v >= 0 && v <= 1) : 0.7,
   time: { live: true, scrubHour: 12 },
   activeVideo:
     typeof window !== 'undefined' && window.matchMedia(compactQuery).matches ? 'phone' : 'desktop',

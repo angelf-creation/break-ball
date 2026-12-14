@@ -55,6 +55,8 @@ vec4 latticePoint(sampler2D map, sampler2D table, float n, vec3 d, out float idx
   return texture2D(table, vec2((idx + 0.5) / n, 0.5));
 }
 uniform float uWrap;       // Bubble Wrap
+uniform vec4 uWrapPull;    // xyz = where the finger pulls (object space), w = how hard (springy, can overshoot)
+uniform vec3 uWrapDrag;    // how fast the finger moves across it (tangent, object space): the pull trails it
 uniform sampler2D uWrapMap; // which bubble is nearest
 uniform sampler2D uWrapTex; // per bubble: xyz = centre, w = how inflated (0 popped .. 1, a little over 1 in the squash)
 uniform vec2 uWrapN;        // x = number of bubbles, y = bubble radius (radians)
@@ -213,6 +215,12 @@ float orbDisp(vec3 dir){
     float inf = clamp(b.w, 0.0, 1.2);
     h += uWrap * (0.03 * inf * cap - 0.035 * (1.0 - min(inf, 1.0)) * cap);
     h += uWrap * (-0.08 * dir.z * dir.z + 0.03 * dir.x * dir.x - 0.025 * exp(-sq((ay - 0.78) / 0.04)) - 0.03 * smoothstep(0.8, 0.97, ay));
+    // the finger's pull: the bag rises toward it like ferrofluid toward a magnet, a soft peak with
+    // the plastic around it drawn in a little (the air has to come from somewhere)
+    if (abs(uWrapPull.w) > 0.002){
+      float an = acos(clamp(dot(dir, uWrapPull.xyz), -1.0, 1.0));
+      h += uWrap * uWrapPull.w * (0.15 * exp(-an * an / 0.05) - 0.035 * exp(-an * an / 0.3));
+    }
   }
   // soap bubble: a floating bubble is never still; a few low, slow modes of jiggle
   if (uWobble > 0.002){
@@ -237,7 +245,15 @@ vec3 orbPos(vec3 dir){
     vec3 lean = (m - dir * dot(m, dir)) * uFerroField.w * 0.55 * max(fh, 0.0);
     return (dir * (1.0 + orbDisp(dir) + fh) + lean) * orbR();
   }
-  return dir * orbR() * (1.0 + orbDisp(dir));
+  vec3 p = dir * orbR() * (1.0 + orbDisp(dir));
+  if (uWrap > 0.002 && abs(uWrapPull.w) > 0.002){
+    // drawn sideways after a moving finger, like taffy: the peak leans and stretches along the drag
+    float an = acos(clamp(dot(dir, uWrapPull.xyz), -1.0, 1.0));
+    float g = exp(-an * an / 0.07);
+    vec3 dT = uWrapDrag - dir * dot(uWrapDrag, dir);
+    p += dT * g * uWrap * clamp(uWrapPull.w, 0.0, 1.2) * orbR();
+  }
+  return p;
 }
 vec3 orbNormal(vec3 dir){
   vec3 up = abs(dir.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);

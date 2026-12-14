@@ -1,4 +1,4 @@
-import { DEFAULT_MIX, save, setComfort, store, useStore } from '../state/store';
+import { DEFAULT_MIX, save, setComfort, setMusicVolume, store, useStore } from '../state/store';
 import type { MixLevels } from '../state/types';
 import { Label } from './ui';
 import { SoundControl } from './Controls';
@@ -55,6 +55,28 @@ function ComfortToggle() {
   );
 }
 
+/** The Winter Globe's music level: shown only where there is music. */
+function MusicSlider() {
+  const show = useStore((s) => s.material === 'snow' && s.musicOn);
+  const v = useStore((s) => s.musicVolume);
+  if (!show) return null;
+  return (
+    <label className="flex items-center gap-2.5">
+      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 w-[38px]">Music</span>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={v}
+        aria-label="Music volume"
+        onChange={(e) => setMusicVolume(+e.target.value)}
+        className="range flex-1"
+      />
+    </label>
+  );
+}
+
 export function SoundPanel() {
   const resetMix = () => {
     save('mix', DEFAULT_MIX);
@@ -63,6 +85,7 @@ export function SoundPanel() {
   return (
     <div className="flex flex-col gap-4">
       <SoundControl compact />
+      <MusicSlider />
       <ComfortToggle />
       <section>
         <Label className="mb-1">Orb</Label>

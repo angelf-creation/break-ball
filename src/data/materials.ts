@@ -77,12 +77,14 @@ export interface GeneratorMix {
   ink: number;
   /** Bubble Wrap: the ball wrapped in bubble wrap; every bubble pops and slowly refills */
   wrap: number;
+  /** Fireplace: a small wood fire in a smoky glass ball (scene/fireplace.ts) */
+  fire: number;
 }
 
 export const NONE: GeneratorMix = {
   origin: 0, refract: 0, absorb: 0, clarity: 0, caustic: 0,
   film: 0, root: 0, petal: 0, gill: 0, sss: 0, nebula: 0, crack: 0, matte: 0, emit: 0, specks: 0, dust: 0, soft: 0,
-  bubble: 0, ferro: 0, sky: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0,
+  bubble: 0, ferro: 0, sky: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0, fire: 0,
 };
 export const GEN_KEYS = Object.keys(NONE) as (keyof GeneratorMix)[];
 
@@ -238,8 +240,8 @@ export const MATERIALS: MaterialPreset[] = [
     physics: { rippleK: 20, rippleSpeed: 0.5, rippleDecay: 3.2, rippleAmp: 0.004, jelly: 0, fluid: 0 },
     sound: {
       bed: [{ kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 550, q: 2 }, gain: 0.004, lfo: { target: 'gain', rate: 0.05, depth: 0.003 } }],
-      event: { voice: 'crackle', ticks: [7, 2], spread: 0.45, band: [350, 600], settle: 0.05, amp: 0.04 },
-      rate: 0.35,
+      event: { voice: 'icecrack', amp: 0.14 },
+      rate: 0.12, // now and then the ice creaks on its own
     },
   },
   {
@@ -254,11 +256,11 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    // a large silk / velvet cushion: matte fabric, gentle scattering, slow cushioned bounce
-    id: 'pillow', label: 'Pillow', hint: 'A plush velvet cushion; patterns and artists print onto it', group: 'soft', sessionSafe: true,
+    // a light cotton cushion filled with feathers: gives at a touch, lofts back up, never a heavy sag
+    id: 'pillow', label: 'Pillow', hint: 'A light feather cushion in soft cotton; patterns and artists print onto it', group: 'soft', sessionSafe: true,
     swatch: 'linear-gradient(135deg,#fffaf2,#efe3d2)',
     gen: { ...NONE, sss: 1, soft: 0.4, matte: 1 },
-    physics: { rippleK: 4, rippleSpeed: 0.25, rippleDecay: 3, rippleAmp: 0, jelly: 0.1, fluid: 0, spring: 22 },
+    physics: { rippleK: 4, rippleSpeed: 0.35, rippleDecay: 2.4, rippleAmp: 0.004, jelly: 0.3, fluid: 0, spring: 14 },
     sound: {
       bed: [],
       event: { voice: 'swell', color: 'brown', dur: [0.5, 0.9], sweep: [150, 360, 150], amp: 0.06 },
@@ -343,9 +345,9 @@ export const MATERIALS: MaterialPreset[] = [
   },
   {
     // frost ferns spreading over a window, morning sun glowing through
-    id: 'frost', label: 'Frost on Window', hint: 'Frost ferns over a sunlit window; touch the glass and frost grows there', group: 'atmosphere', sessionSafe: true,
+    id: 'frost', label: 'Frost', hint: 'Frost ferns on clear glass, sun behind; touch the glass and frost grows there', group: 'atmosphere', sessionSafe: true,
     swatch: 'radial-gradient(circle at 40% 45%,#fff1d6,#b9cde4 35%,#5d7894 75%)',
-    gen: { ...NONE, frost: 1, matte: 0.7 },
+    gen: { ...NONE, frost: 1, matte: 0.9 }, // the frost block draws its own glass reflections
     physics: { rippleK: 16, rippleSpeed: 0.4, rippleDecay: 2.6, rippleAmp: 0.004, jelly: 0, fluid: 0 },
     sound: {
       // almost silent cold; frost forming is dry, hard cracking, never a drip
@@ -368,6 +370,24 @@ export const MATERIALS: MaterialPreset[] = [
       ],
       event: { voice: 'sparkle', notes: [659.25, 783.99, 880, 1046.5, 1174.66, 1318.51], count: [6, 3], gap: 0.07, decay: 0.8, amp: 0.012 },
       rate: 0.03,
+    },
+  },
+  {
+    // a small wood fire in a smoky glass ball: logs, embers, calm flames, sparks; a touch stirs it
+    id: 'fire', label: 'Fireplace', hint: 'A small, calm wood fire in a glass ball; touch it to stir the embers', group: 'atmosphere', sessionSafe: true,
+    swatch: 'radial-gradient(circle at 50% 62%,#fff1c4,#ffb347 18%,#c4421a 38%,#3a1a0e 64%,#120806 88%)',
+    gen: { ...NONE, fire: 1 },
+    physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },
+    sound: {
+      // the fire's room: a low warm rumble of burning, a soft hiss of gas, and now and then a
+      // knot of wood cracking. Drop a recording at public/audio/fireplace.m4a and it plays as well.
+      bed: [
+        { kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 320, q: 0.4 }, gain: 0.03, lfo: { target: 'gain', rate: 0.13, depth: 0.012 } },
+        { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 520, q: 0.7 }, gain: 0.006, lfo: { target: 'gain', rate: 0.31, depth: 0.003 } },
+      ],
+      event: { voice: 'crackle', ticks: [6, 3], spread: 0.3, band: [220, 600], q: 1.4, settle: 0.02, amp: 0.05, gap: [0.02, 0.09] },
+      rate: 0.9,
+      file: 'audio/fireplace.m4a',
     },
   },
   {
