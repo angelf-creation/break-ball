@@ -25,8 +25,8 @@ function useGlobeSeen() {
 }
 
 /** During a session the extra HUD dims; hover/focus brings it back. */
-function Dimmable({ children, className = '', level = 'strong', style }: { children: ReactNode; className?: string; level?: 'strong' | 'soft'; style?: CSSProperties }) {
-  const active = useStore((s) => s.session.id !== 'free');
+function Dimmable({ children, className = '', level = 'strong', style, keep = false }: { children: ReactNode; className?: string; level?: 'strong' | 'soft'; style?: CSSProperties; keep?: boolean }) {
+  const active = useStore((s) => s.session.id !== 'free') && !keep;
   // session surface: the orb, its breath word and the timer; everything else nearly disappears
   const dim = level === 'strong' ? 'opacity-[0.05]' : 'opacity-30';
   return (
@@ -38,16 +38,20 @@ function Dimmable({ children, className = '', level = 'strong', style }: { child
 
 function HistoryButton() {
   const artist = useStore((s) => s.artist);
+  const open = useStore((s) => s.historyOpen);
   return (
     <IconButton
+      className="!h-[46px]"
+      aria-expanded={open}
       onClick={() => store.set((s) => ({ historyOpen: !s.historyOpen }))}
-      aria-label={`History for ${artist === 'default' ? 'default animation' : artist}`}
+      aria-label={`Did you know? About ${artist === 'default' ? 'the default animation' : artist}`}
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
+      {/* open book: same 1.6 stroke as the other HUD icons, nudged down 0.5px to sit on the text baseline */}
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: 'translateY(0.5px)' }}>
+        <path d="M12 6.5C10 5 7.2 4.6 4 5v13c3.2-.4 6 0 8 1.5 2-1.5 4.8-1.9 8-1.5V5c-3.2-.4-6 0-8 1.5Z" />
+        <path d="M12 6.5v13" />
       </svg>
-      History
+      Did you know?
     </IconButton>
   );
 }
@@ -56,12 +60,12 @@ function CalendarButton() {
   const open = useStore((s) => s.calendarOpen);
   return (
     <CircleButton
-      size={40}
+      size={46}
       aria-label="Practice calendar"
       aria-expanded={open}
       onClick={() => store.set((s) => ({ calendarOpen: !s.calendarOpen, mixerOpen: false }))}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
         <rect x="4" y="5.5" width="16" height="14.5" rx="3" />
         <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
       </svg>
@@ -94,14 +98,14 @@ function SoundButton() {
   const on = useStore((s) => s.sound.enabled);
   return (
     <CircleButton
-      size={40}
+      size={46}
       data-sound-toggle
       aria-label={on ? 'Sound on: volume and mixer' : 'Sound off: volume and mixer'}
       aria-expanded={open}
       onClick={() => store.set((s) => ({ mixerOpen: !s.mixerOpen, calendarOpen: false }))}
       className={on ? 'text-white/90' : ''}
     >
-      <SpeakerIcon on={on} size={15} />
+      <SpeakerIcon on={on} size={18} />
     </CircleButton>
   );
 }
@@ -113,14 +117,14 @@ function MusicButton() {
   if (!globe) return null;
   return (
     <CircleButton
-      size={40}
+      size={46}
       aria-label={on ? 'Turn music off' : 'Turn music on'}
       aria-pressed={on}
       title={on ? 'Music on' : 'Music off'}
       onClick={() => setMusicOn(!on)}
       className={on ? 'text-white' : 'text-white/55'}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M9 18V6l11-2v12" />
         <circle cx="6.5" cy="18" r="2.5" fill={on ? 'currentColor' : 'none'} />
         <circle cx="17.5" cy="16" r="2.5" fill={on ? 'currentColor' : 'none'} />
@@ -132,6 +136,7 @@ function MusicButton() {
 
 function DesktopHUD() {
   const mixerOpen = useStore((s) => s.mixerOpen);
+  const sessionActive = useStore((s) => s.session.id !== 'free');
   const soundRef = useRef<HTMLDivElement>(null);
   useDismissSound(soundRef);
   const calendarOpen = useStore((s) => s.calendarOpen);
@@ -167,7 +172,7 @@ function DesktopHUD() {
       {/* sound panel: shown or hidden */}
       <div
         ref={soundRef}
-        className={`${glass} absolute top-[76px] right-[296px] z-30 w-[320px] max-h-[calc(100vh-96px)] overflow-y-auto no-scrollbar rounded-panel px-7 py-6 transition-all duration-500 ${
+        className={`${glass} ${sessionActive ? 'panel-solid' : ''} absolute top-[76px] right-[296px] z-30 w-[320px] max-h-[calc(100vh-96px)] overflow-y-auto no-scrollbar rounded-panel px-7 py-6 transition-all duration-500 ${
           mixerOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
         aria-hidden={!mixerOpen}
@@ -242,6 +247,7 @@ function MobileHUD() {
   const calendarOpen = useStore((s) => s.calendarOpen);
   const { globe, seen } = useGlobeSeen();
   const mixerOpen = useStore((s) => s.mixerOpen);
+  const sessionActive = useStore((s) => s.session.id !== 'free');
   const stackRef = useRef<HTMLDivElement>(null);
   const soundRef = useRef<HTMLDivElement>(null);
   useDismissSound(soundRef);
@@ -292,7 +298,8 @@ function MobileHUD() {
         </Dimmable>
       )}
 
-      <Dimmable className="absolute left-0 right-0 bottom-0 z-20">
+      {/* in a session the stack dims away, except while the sound sheet is open: that stays solid */}
+      <Dimmable keep={tab === 'sound'} className="absolute left-0 right-0 bottom-0 z-20">
         <div
           ref={stackRef}
           className="pl-[calc(env(safe-area-inset-left)+16px)] pr-[calc(env(safe-area-inset-right)+16px)] pb-[calc(env(safe-area-inset-bottom)+16px)]"
@@ -309,7 +316,7 @@ function MobileHUD() {
         {/* sound sheet: always mounted, shown when the Sound tab is open */}
         <div
           ref={soundRef}
-          className={`${glass} rounded-panel overflow-y-auto no-scrollbar transition-all duration-500 ease-out ${
+          className={`${glass} ${sessionActive ? 'panel-solid' : ''} rounded-panel overflow-y-auto no-scrollbar transition-all duration-500 ease-out ${
             tab === 'sound' ? 'max-h-[56vh] opacity-100 px-6 py-6 mb-3' : 'max-h-0 opacity-0 p-0 mb-0 border-transparent pointer-events-none'
           }`}
           aria-hidden={tab !== 'sound'}

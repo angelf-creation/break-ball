@@ -3,6 +3,7 @@ import type { MixLevels } from '../state/types';
 import { Label } from './ui';
 import { SoundControl } from './Controls';
 import { glassBtn } from './ui';
+import { WaveRange } from './WaveRange';
 
 /** Moving any slider counts as the user gesture that may start audio. */
 function setLevel(k: keyof MixLevels, v: number) {
@@ -15,23 +16,14 @@ function setLevel(k: keyof MixLevels, v: number) {
 function Slider({ k, label, note }: { k: keyof MixLevels; label: string; note?: string }) {
   const v = useStore((s) => s.mix[k]);
   return (
-    <label className="block py-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className={`text-[12px] ${v > 0 ? 'text-white/85' : 'text-white/50'}`}>{label}</span>
-        <span className="text-[10px] tabular-nums text-white/35">{Math.round(v * 100)}</span>
+    <div className="py-1.5">
+      <div className="flex items-baseline justify-between gap-2 mb-1">
+        <span className={`text-[12px] ${v > 0 ? 'text-white/85' : 'text-white/50'}`} aria-hidden>{label}</span>
+        <span className="text-[10px] tabular-nums text-white/35" aria-hidden>{Math.round(v * 100)}</span>
       </div>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.01}
-        value={v}
-        aria-label={label}
-        onChange={(e) => setLevel(k, +e.target.value)}
-        className="range w-full"
-      />
-      {note && <div className="text-[10.5px] leading-snug text-white/40 -mt-0.5">{note}</div>}
-    </label>
+      <WaveRange label={label} value={v} onChange={(x) => setLevel(k, x)} />
+      {note && <div className="text-[10.5px] leading-snug text-white/40 mt-1">{note}</div>}
+    </div>
   );
 }
 
@@ -46,7 +38,7 @@ function ComfortToggle() {
         role="switch"
         aria-checked={comfort}
         onClick={() => setComfort(!comfort)}
-        className={`shrink-0 tap rounded-btn px-4 py-2.5 text-[13px] ${comfort ? glassBtn(true) : `${glassBtn(false)} border-white/10 text-white/60 hover:text-white/90`}`}
+        className={`shrink-0 tap rounded-btn px-4 h-12 text-[13.5px] ${comfort ? glassBtn(true) : `${glassBtn(false)} border-white/10 text-white/60 hover:text-white/90`}`}
       >
         Comfort {comfort ? 'on' : 'off'}
       </button>
@@ -61,19 +53,10 @@ function MusicSlider() {
   const v = useStore((s) => s.musicVolume);
   if (!show) return null;
   return (
-    <label className="flex items-center gap-2.5">
-      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 w-[38px]">Music</span>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.01}
-        value={v}
-        aria-label="Music volume"
-        onChange={(e) => setMusicVolume(+e.target.value)}
-        className="range flex-1"
-      />
-    </label>
+    <div className="flex items-center gap-2.5">
+      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 w-[38px]" aria-hidden>Music</span>
+      <WaveRange variant="bars" label="Music volume" value={v} onChange={setMusicVolume} className="flex-1" />
+    </div>
   );
 }
 
@@ -84,7 +67,7 @@ export function SoundPanel() {
   };
   return (
     <div className="flex flex-col gap-4">
-      <SoundControl compact />
+      <SoundControl />
       <MusicSlider />
       <ComfortToggle />
       <section>
@@ -98,6 +81,7 @@ export function SoundPanel() {
         <Slider k="wind" label="Wind" />
         <Slider k="waves" label="Waves" />
         <Slider k="birdsong" label="Bird chirps" />
+        <Slider k="fire" label="Fire" />
       </section>
       <section>
         <Label className="mb-1">Frequencies</Label>

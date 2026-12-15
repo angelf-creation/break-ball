@@ -212,6 +212,9 @@ varying float vTw;
 void main(){
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
+  // behind the scene, like the glitter: the sparks show in the open water, never over the trees,
+  // the Christmas tree or the skiers
+  gl_Position.z = gl_Position.w * 0.99999;
   gl_PointSize = max(1.5, aSize * uPx / max(-mv.z, 0.1));
   vA = aA;
   vTw = pow(0.5 + 0.5 * sin(uTime * (4.0 + aSeed * 6.0) + aSeed * 40.0), 3.0);
@@ -702,7 +705,7 @@ export class SnowGlobe extends Creature {
     this.burstGeo.setAttribute('aSize', new THREE.BufferAttribute(this.bSize, 1));
     this.burstGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
     this.burstMat = new THREE.ShaderMaterial({
-      vertexShader: BURST_VERT, fragmentShader: BURST_FRAG, transparent: true, depthWrite: false, depthTest: false,
+      vertexShader: BURST_VERT, fragmentShader: BURST_FRAG, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: { uW: { value: 0 }, uPx: { value: renderer.getPixelRatio() * renderer.domElement.height * 0.9 }, uTime: { value: 0 } },
     });

@@ -41,7 +41,7 @@ export function HistoryCard({ inline = false }: { inline?: boolean }) {
       ref={ref}
       role="dialog"
       aria-modal="false"
-      aria-label={`History: ${a.name}`}
+      aria-label={`Did you know? ${a.name}`}
       aria-hidden={!show}
       className={`${glass} rounded-panel transition-all ease-out ${
         inline
@@ -53,7 +53,7 @@ export function HistoryCard({ inline = false }: { inline?: boolean }) {
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="text-[10px] uppercase tracking-[0.22em] text-white/40">History</div>
+          <div className="text-[10px] uppercase tracking-[0.22em] text-white/40">Did you know?</div>
           <h2 className="mt-1 font-display text-[21px] leading-tight text-white/95">{a.name}</h2>
           <div className="text-[11px] text-white/40 mt-0.5">{a.dates}</div>
         </div>
@@ -63,7 +63,7 @@ export function HistoryCard({ inline = false }: { inline?: boolean }) {
               <span key={c} className="flex-1" style={{ background: c }} />
             ))}
           </span>
-          <CircleButton onClick={() => store.set({ historyOpen: false })} aria-label="Close history" size={30}>
+          <CircleButton onClick={() => store.set({ historyOpen: false })} aria-label="Close Did you know?" size={30}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>

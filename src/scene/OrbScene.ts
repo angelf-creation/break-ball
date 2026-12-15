@@ -16,7 +16,6 @@ import { VideoSource, VIDEO_DISC } from './videoSource';
 import { InkSim } from './inkSim';
 import { SnowGlobe } from './snowGlobe';
 import type { Fireplace } from './fireplace';
-import { SkyBall } from './skyBall';
 import { makeFrostTexture, makeRootTexture, makeSphereLattice } from './growth';
 import { buildCreature, CREATURE_KEYS, type Creature, type CreatureKey } from './creatures';
 import { orbVertex, orbFragment } from './shaders/orb';
@@ -53,7 +52,7 @@ export interface SceneOptions {
   onStar?: (intensity: number, pan: number) => void;
   /** a named one-shot for the material's sound (e.g. a bubble-wrap pop, an ink drop) */
   onCue?: (name: CueId, intensity: number, pan: number) => void;
-  /** a live value for the sound (Sky: how hard the breeze blows now, 0..1), sent a few times a second */
+  /** a live value for the sound (e.g. how hard a breeze blows, 0..1), sent a few times a second */
   onDrive?: (name: DriveId, value: number) => void;
 }
 
@@ -104,7 +103,7 @@ export class OrbScene {
   private backdrop: THREE.Mesh;
   // Winter Globe: snow falling in the background, behind the globe (never in front of its scene)
   private bgSnow: THREE.Mesh;
-  private bgSnowU = { uTime: { value: 0 }, uAspect: { value: 1 }, uW: { value: 0 } };
+  private bgSnowU: Record<string, { value: unknown }> = { uTime: { value: 0 }, uAspect: { value: 1 }, uW: { value: 0 } };
 
   // interpolated state
   private mat: number[] = MATERIAL_ORDER.map((id) => (id === 'default' ? 1 : 0));
@@ -149,6 +148,7 @@ export class OrbScene {
     uRippleParams: { value: new THREE.Vector3(22, 0.55, 1.6) },
     uRippleAmp: { value: 0.02 },
     uJelly: { value: new THREE.Vector2() },
+    uJellyV: { value: new THREE.Vector2() },
     uJellyAmt: { value: 0 },
     uFluid: { value: 0 },
     uVideo: { value: null as THREE.Texture | null },
@@ -417,14 +417,6 @@ export class OrbScene {
   private wrapAmp = { x: 0, v: 0 };
   private wrapVel = new THREE.Vector3();
   private wrapTmp = new THREE.Vector3();
-  /** Sky: the sun's elevation (eased), its direction in the ball, when the next bird may sing */
-  private sunEl = 20;
-  private sunDir = new THREE.Vector3(0, 0.6, 0.5);
-  private birdAt = 20;
-  /** Sky: the next trail slot, the sun's brightening (spring), how hard the breeze blows from dragging */
-  private sunBoostS = { x: 0, v: 0 };
-  private skyGust = 0;
-  private skyDriveAt = 0;
   /** Starfall: the falling star in flight (one at a time), and when the next is due */
   private meteorT = -1;
   private meteorDur = 0.6;
@@ -496,11 +488,14 @@ export class OrbScene {
     // the backdrop and before everything else, so the globe's tree and skiers always stand in front
     // of it. It counts as opaque (additive, not "transparent"), so the globe's clear glass refracts
     // it too: the snow shows through the glass above the mountains.
+    this.bgSnowU.uCenter = this.U.uCenter; // the globe's place on screen, kept current by updateOrbScreen
+    this.bgSnowU.uOrbR = this.U.uOrbR;
     const snowMat = new THREE.ShaderMaterial({
       uniforms: this.bgSnowU,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
-        uniform float uTime, uAspect, uW;
+        uniform float uTime, uAspect, uW, uOrbR;
+        uniform vec2 uCenter;
         varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         // one depth of flakes: soft discs in random cells, falling and swaying
@@ -516,12 +511,18 @@ export class OrbScene {
           return (1.0 - smoothstep(s * soft, s, d)) * (0.45 + 0.55 * h(id + seed + 5.5));
         }
         void main(){
-          vec2 uv = vec2(vUv.x * uAspect, vUv.y);
+          // sized by the screen's shorter side, so a tall phone gets the same small flakes, not
+          // ones scaled up to its height
+          vec2 uv = vec2(vUv.x * uAspect, vUv.y) / min(uAspect, 1.0);
           // soft flakes at several depths, like the out-of-focus snow behind a miniature set
           float a = layer(uv, 30.0, 0.04, 0.12, 0.0, 1.0) * 0.35   // far: tiny, slow, hazy
                   + layer(uv, 17.0, 0.07, 0.12, 0.1, 7.0) * 0.5
                   + layer(uv, 10.0, 0.11, 0.11, 0.15, 13.0) * 0.55
                   + layer(uv, 5.5, 0.17, 0.09, 0.0, 21.0) * 0.22;   // near: big, blurred
+          // none behind the globe: its glass would refract them into the scene, where they would
+          // mix with the glitter and blur over the trees and skiers
+          float d = length((vUv - uCenter) * vec2(uAspect, 1.0));
+          a *= smoothstep(uOrbR * 1.0, uOrbR * 1.12, d);
           gl_FragColor = vec4(vec3(0.93, 0.95, 1.0) * a * uW, 1.0);
         }`,
       depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -668,7 +669,7 @@ export class OrbScene {
     this.applyViewOffset();
 
     this.U.uAspect.value = aspect;
-    this.bgSnowU.uAspect.value = aspect;
+    (this.bgSnowU.uAspect as { value: number }).value = aspect;
   }
 
   private placed = false;
@@ -832,8 +833,6 @@ export class OrbScene {
       this.U.uOilTouch.value[this.oilIdx].set(dir.x, dir.y, dir.z, this.patternTime);
       this.oilIdx = (this.oilIdx + 1) % 4;
     }
-    // Sky: a touch is a small gust where it lands (drags add more in onMove)
-    if (this.gen.sky > 0.3) (this.creatures.get('sky') as SkyBall | undefined)?.touch(dir, 0, 0);
     // Campfire: a touch stirs the fire (it flares warmer) and small flames spring up where it lands
     if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 1 : 0.4 * strength, dir);
     // Winter Globe: a touch is a little shake of the globe
@@ -883,6 +882,7 @@ export class OrbScene {
   private ask = { yaw: 0, pitch: 0 };
   private hoverAsk = { yaw: 0, pitch: 0 };
   private tilt = { yaw: 0, pitch: 0 };
+  private tiltV = { yaw: 0, pitch: 0 };
   private turn(dx: number, dy: number) {
     const lim = (v: number) => Math.max(-2.4, Math.min(2.4, v));
     this.ask.yaw = lim(this.ask.yaw + dx);
@@ -933,13 +933,6 @@ export class OrbScene {
     d.t = e.timeStamp;
     this.idle = 0;
     this.turn(dx, dy);
-    if (this.gen.sky > 0.5) {
-      // a drag is wind: the clouds part along the finger's path and are pushed along
-      this.skyGust = Math.min(1, this.skyGust + Math.hypot(dx, dy) / dtm * 0.02);
-      const sk = this.creatures.get('sky') as SkyBall | undefined;
-      const hitS = sk && d.onBall ? this.hitTest(e.clientX, e.clientY) : null;
-      if (sk && hitS) sk.touch(hitS, dx / dtm * 0.05, -dy / dtm * 0.05);
-    }
     if (this.gen.ink > 0.5 && this.ink && d.onBall) {
       // stirring: the water follows the finger, curling into eddies behind it
       const f = this.fingerOrb(e.clientX, e.clientY);
@@ -1202,12 +1195,20 @@ export class OrbScene {
     const sw = this.floatClock;
     // the globe can be turned much further round, to look at it from the sides
     const free = Math.min(1, this.gen.globe);
-    const yawT = soft(this.ask.yaw + this.hoverAsk.yaw * quiet, 0.5 + 0.9 * free) + 0.085 * Math.sin(sw * 0.31) * quiet;
-    const pitchT = soft(this.ask.pitch + this.hoverAsk.pitch * quiet, 0.34 + 0.2 * free) + 0.045 * Math.sin(sw * 0.23 + 1) * quiet;
+    // at rest it drifts round a slow ellipse (yaw and pitch share one phase, so the path is
+    // rounded, never a figure-eight), the way the Winter Globe sways on its base
+    const orbit = sw * 0.27;
+    const yawT = soft(this.ask.yaw + this.hoverAsk.yaw * quiet, 0.62 + 0.78 * free) + 0.08 * Math.sin(orbit) * quiet;
+    const pitchT = soft(this.ask.pitch + this.hoverAsk.pitch * quiet, 0.4 + 0.14 * free) + 0.05 * Math.cos(orbit) * quiet;
     const prevYaw = this.tilt.yaw, prevPitch = this.tilt.pitch;
-    const ease = this.drag.active ? 7 : 2.2;
-    this.tilt.yaw = damp(this.tilt.yaw, yawT, ease, dt);
-    this.tilt.pitch = damp(this.tilt.pitch, pitchT, ease, dt);
+    // a critically damped spring rather than a plain ease: turns start and stop on a curve,
+    // with no corner when a drag begins, ends or changes direction
+    const w = this.drag.active ? 9 : 2.6;
+    const h = Math.min(dt, 0.05);
+    this.tiltV.yaw += ((yawT - this.tilt.yaw) * w * w - this.tiltV.yaw * 2 * w) * h;
+    this.tiltV.pitch += ((pitchT - this.tilt.pitch) * w * w - this.tiltV.pitch * 2 * w) * h;
+    this.tilt.yaw += this.tiltV.yaw * h;
+    this.tilt.pitch += this.tiltV.pitch * h;
     if (dt > 0) this.spin.set((this.tilt.pitch - prevPitch) / dt, (this.tilt.yaw - prevYaw) / dt, 0);
     // rest faces the camera; tilt is applied about the camera's own axes
     this.tmpE.set(this.tilt.pitch, this.tilt.yaw, 0.02 * Math.sin(sw * 0.19) * quiet, 'YXZ');
@@ -1338,8 +1339,8 @@ export class OrbScene {
       creature += w;
       if (key === 'globe') {
         this.bgSnow.visible = w > 0.002;
-        this.bgSnowU.uW.value = w;
-        this.bgSnowU.uTime.value += dt * (reduced ? 0.5 : 1);
+        (this.bgSnowU.uW as { value: number }).value = w;
+        (this.bgSnowU.uTime as { value: number }).value += dt * (reduced ? 0.5 : 1);
       }
       if (key === 'globe' && w > 0.002) {
         // the water inside lags the glass: hand the globe how fast it is turning, in its own frame
@@ -1361,7 +1362,7 @@ export class OrbScene {
     U.uArtTint.value = this.artOn;
     // full scenes replace the skin the artist is drawn on, so they take the artist as a grade
     {
-      const scene = Math.min(1, g.stars + g.sky + g.ink);
+      const scene = Math.min(1, g.stars + g.ink);
       U.uSceneArt.value.set(0, f.aperFlat, this.artOn * scene, scene);
     }
     this.printOn = damp(this.printOn, s.artist === 'default' && s.pattern === 'opcell' ? 0 : 1, 1.6, dt);
@@ -1485,36 +1486,6 @@ export class OrbScene {
     }
     U.uWobble.value = g.bubble * (reduced ? 0.4 : 1);
     U.uStars.value = g.stars;
-    if (g.sky > 0.001) {
-      // the sun where the real sun is (Central European time, or the scrubbed hour): it rises on
-      // the left, stands highest at midday and sets on the right
-      const d = effectiveDate(s.time);
-      const hour = d.getHours() + d.getMinutes() / 60;
-      const ha = Math.max(-1.5, Math.min(1.5, (hour - 12.5) / 6));
-      const el = (this.sunEl = damp(this.sunEl, this.moodTarget.elevation, 1.5, dt));
-      const er = (el * Math.PI) / 180;
-      this.sunDir.set(Math.sin(ha * 0.9) * Math.cos(er), Math.sin(er), Math.cos(ha * 0.9) * Math.cos(er)).normalize();
-      // holding clears the clouds from the sun a little and its light grows (eased, never sudden)
-      springTo(this.sunBoostS, this.pressed && g.sky > 0.5 ? 1 : 0, 1.4, 1, dt);
-      const sk = this.creatures.get('sky') as SkyBall | undefined;
-      if (sk) {
-        const camLocal = sk.group.worldToLocal(this.tmpV.copy(this.camera.position));
-        sk.update(dt * (0.5 + 0.5 * this.pace), this.sunDir, el, Math.max(0, this.sunBoostS.x), camLocal, reduced);
-      }
-      // the breeze swells with how fast the finger drags
-      this.skyGust = damp(this.skyGust, 0, 0.8, dt);
-      this.skyDriveAt -= dt;
-      if (this.skyDriveAt <= 0 && g.sky > 0.5) {
-        this.skyDriveAt = 0.25;
-        this.opts.onDrive?.('wind', 0.25 + 0.75 * this.skyGust);
-      }
-      // very occasionally, distant birdsong, in daylight only
-      this.birdAt -= dt;
-      if (this.birdAt <= 0) {
-        this.birdAt = 25 + Math.random() * 50;
-        if (g.sky > 0.5 && el > 3) this.opts.onCue?.('bird', 0.3 + 0.3 * Math.random(), (Math.random() - 0.5) * 1.4);
-      }
-    }
     if (g.stars > 0.001) {
       // the sky turns a few degrees a minute
       this.skyAngle += dt * this.pace * 0.0012 * (reduced ? 0.5 : 1);
@@ -1584,6 +1555,7 @@ export class OrbScene {
     }
     U.uRootTex.value = this.rootTex;
     U.uJelly.value.set(j.x, j.y);
+    U.uJellyV.value.set(j.vx, j.vy);
     U.uJellyAmt.value = jl;
     U.uFluid.value = fl;
     U.uVideoOn.value = this.videoOn;

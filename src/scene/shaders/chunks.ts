@@ -83,6 +83,7 @@ uniform vec4 uRipples[8]; // xyz = hit direction * strength, w = start time
 uniform vec3 uRippleParams; // spatial freq, speed (rad/s), decay
 uniform float uRippleAmp;
 uniform vec2 uJelly;
+uniform vec2 uJellyV;    // the wobble's velocity: the body stretches along it
 uniform float uJellyAmt;
 uniform float uFluid;
 uniform vec3 uFront;     // object-space direction toward the camera
@@ -193,9 +194,17 @@ float ferroHeight(vec3 dir){
 float orbDisp(vec3 dir){
   float h = orbForm(dir) + orbRipples(dir);
   if (uSquash > 0.002) h += uSquash * (cushionShape(dir) + dentShape(dir));
-  // jelly: spring offset pushes one side in and squashes the other axis (squared, so it passes
-  // through rest smoothly: a plain length has a sharp corner there)
-  h += (dot(dir.xy, uJelly) * 0.5 + dot(uJelly, uJelly) * 1.5 * (dir.z * dir.z - 0.33)) * uJellyAmt;
+  // jelly: squash and stretch, volume kept (each term averages to zero over the sphere).
+  // The spring's offset pushes one side in and flattens the body along the push, bulging it
+  // across; its velocity stretches it along the way it is moving, so a flick reads as a stretch
+  // and the rebound as a squash. Lengths are softened near rest, so there is no sharp corner.
+  if (uJellyAmt > 0.002){
+    float jo = dot(uJelly, uJelly), jv = dot(uJellyV, uJellyV);
+    float co = dot(dir.xy, uJelly), cv = dot(dir.xy, uJellyV);
+    float squash = co * co / sqrt(jo + 0.0004) - sqrt(jo) * 0.33;
+    float stretch = cv * cv / sqrt(jv + 0.01) - sqrt(jv) * 0.33;
+    h += (co * 0.5 - squash * 0.55 + stretch * 0.045 + jo * 1.2 * (dir.z * dir.z - 0.33)) * uJellyAmt;
+  }
   // sound: gentle standing waves after Chladni / singing bowls: rings from the front, crossed by
   // a few spokes when a pure tone is playing. Small and slow, never a spike.
   if (uSonicAmt > 0.002 && uSonic.x > 0.002){
@@ -346,7 +355,7 @@ float meteor(vec2 q){
 }
 
 
-// The active artist over a full scene (Snowfall, Starfall, Sky, Ink): the light keeps its
+// The active artist over a full scene (Snowfall, Starfall, Ink): the light keeps its
 // shape, but takes on the artist's palette; for Turrell, a soft colour-field wash drifts over
 // everything and the lamps' and stars' light bleeds out into the field.
 vec3 artistGrade(vec3 c, vec2 o, float amt){

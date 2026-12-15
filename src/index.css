@@ -101,6 +101,95 @@ body {
   outline-offset: 4px;
 }
 
+/* ---------- sound ranges (components/WaveRange.tsx) ----------
+   The drawing follows a real, invisible range input laid over it. Dim = the whole track,
+   lit = the same drawing clipped to the value. Lavender light, as the old thumb. */
+.wave-range {
+  position: relative;
+  width: 100%;
+  touch-action: none;
+}
+.wave-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2.5px;
+}
+.wave-bars > span {
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.wave-bars.wave-lit > span {
+  background: linear-gradient(180deg, #ffffff 0%, #d9d2ff 55%, #a995ff 100%);
+  box-shadow: 0 0 6px rgba(190, 170, 255, 0.45);
+}
+.wave-range.is-bars { height: 28px; }
+.wave-range.is-wave { height: 18px; }
+.wave-range > .wave-bars { height: 100%; }
+.wave-line {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.wave-line path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wave-line.wave-lit path {
+  stroke: #e9e6ff;
+  stroke-width: 2px;
+  filter: drop-shadow(0 0 3px rgba(190, 170, 255, 0.6));
+}
+.wave-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: clip-path 90ms linear;
+}
+.wave-fill > .wave-bars { height: 100%; }
+.wave-thumb {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 999px;
+  background: #e9e6ff;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 10px rgba(190, 170, 255, 0.55);
+  pointer-events: none;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wave-range:active .wave-thumb { transform: scale(1.25); }
+/* the real control: invisible, covering the drawing with a finger-sized hit area */
+.wave-range > input {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 36px;
+  margin: -18px 0 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.wave-range > input:disabled { cursor: default; }
+.wave-range:has(input:focus-visible) {
+  outline: 1px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+.wave-range.is-disabled { opacity: 0.4; }
+@media (prefers-reduced-motion: reduce) {
+  .wave-fill, .wave-thumb { transition: none; }
+}
+
 /* ---------- Happy Holidays (top bar) ----------
    Soft rise on load; a dark halo keeps the gold readable over bright fields. */
 .holiday-greeting {
@@ -155,6 +244,14 @@ body {
       inset 0 -1px 0 rgba(255, 255, 255, 0.05),
       inset 0 0 24px rgba(255, 255, 255, 0.035),
       0 12px 40px -14px rgba(0, 0, 0, 0.75);
+  }
+
+  /* a solid sheet (the sound panel during a session): nothing of the scene shows through */
+  .panel-solid {
+    background: linear-gradient(160deg, #1d1530 0%, #130e22 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.12);
   }
 
   /* the ONE primary action: solid white, dark text */

@@ -3,7 +3,6 @@ import { photoVert, photoFrag, denFrag, mandalaFrag, shellFrag, plainVert, moteV
 import { makeRelief, type Swell } from './photoRelief';
 import { SnowGlobe } from './snowGlobe';
 import { Fireplace } from './fireplace';
-import { SkyBall } from './skyBall';
 import { Creature } from './creature';
 
 /**
@@ -12,8 +11,8 @@ import { Creature } from './creature';
  * the first time it is chosen, lives inside the orb's group (so it turns with it) and
  * crossfades with the skin through its weight. Units: 1 = the ball's radius.
  */
-export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack' | 'globe' | 'sky' | 'fire';
-export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack', 'globe', 'sky', 'fire'];
+export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack' | 'globe' | 'fire';
+export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack', 'globe', 'fire'];
 
 type Uniforms = Record<string, { value: unknown }>;
 export { Creature };
@@ -238,7 +237,6 @@ function ball(U: Uniforms, frag: string, compact: boolean, photo?: string): Crea
 export function buildCreature(key: CreatureKey, U: Uniforms, compact: boolean, renderer: THREE.WebGLRenderer): Creature {
   switch (key) {
     case 'globe': return new SnowGlobe(U, renderer, compact);
-    case 'sky': return new SkyBall(U, renderer, compact);
     case 'fire': return new Fireplace(U, renderer, compact);
     case 'petal':
     case 'gill':

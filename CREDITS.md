@@ -31,7 +31,9 @@ It plays only while the Winter Globe is chosen, and only if sound is on.
 | Campfire film | `public/video/campfire.mp4` | `camp-fire.mov`, supplied by the project's author | Supplied by the project's author. Cut to a 10 s seamless loop (1 s crossfade), 720 px square, 30 fps, H.264, no sound, with ffmpeg. |
 | Campfire sound | `public/audio/fireplace.m4a` | `fireplace.mp3`, supplied by the project's author | Supplied by the project's author. A 60 s excerpt (from 15:00) looped with a 2 s crossfade, normalised to -21 LUFS, AAC 96 kbps, with ffmpeg. |
 
-The film plays only while the Campfire is chosen; the sound only if sound is on too.
+The film plays only while the Campfire is chosen; the sound only if sound is on too. The same
+recording is also the **Fire** channel of the Nature mixer. The snow, mountains and falling
+snow in the Campfire are painted over the film in the shader, not part of the footage.
 
 ## Fonts
 

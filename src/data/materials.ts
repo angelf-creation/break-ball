@@ -65,8 +65,6 @@ export interface GeneratorMix {
   bubble: number;
   /** ferrofluid: black mirror liquid raised into spikes by a field (touch is the magnet) */
   ferro: number;
-  /** a ball of daytime sky with drifting cumulus */
-  sky: number;
   /** frost ferns growing over a sunlit window */
   frost: number;
   /** Winter Globe: a snow globe modelled in 3D (scene/snowGlobe.ts) */
@@ -84,7 +82,7 @@ export interface GeneratorMix {
 export const NONE: GeneratorMix = {
   origin: 0, refract: 0, absorb: 0, clarity: 0, caustic: 0,
   film: 0, root: 0, petal: 0, gill: 0, sss: 0, nebula: 0, crack: 0, matte: 0, emit: 0, specks: 0, dust: 0, soft: 0,
-  bubble: 0, ferro: 0, sky: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0, fire: 0,
+  bubble: 0, ferro: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0, fire: 0,
 };
 export const GEN_KEYS = Object.keys(NONE) as (keyof GeneratorMix)[];
 
@@ -245,9 +243,11 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    id: 'jelly', label: 'Jelly', hint: 'Elastic wobble, translucency', group: 'soft', sessionSafe: true,
+    // clear gel: the room seen through it (refraction), colour deepening where it is thick,
+    // light pooling inside, a crisp wet highlight; squashes and stretches as it wobbles
+    id: 'jelly', label: 'Jelly', hint: 'Clear, wobbling gel; touch or flick it and it squashes and stretches', group: 'soft', sessionSafe: true,
     swatch: 'linear-gradient(135deg,#ff9ad5,#b48bff)',
-    gen: { ...NONE, origin: 0.4, absorb: 1.1, film: 0.15, soft: 1 },
+    gen: { ...NONE, origin: 0.1, refract: 0.75, absorb: 0.85, film: 0.06, soft: 0.75 },
     physics: { rippleK: 7, rippleSpeed: 0.45, rippleDecay: 1.9, rippleAmp: 0.026, jelly: 1, fluid: 0.35, spring: 26 },
     sound: {
       bed: [{ kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 400 }, gain: 0.045 }],
@@ -323,24 +323,6 @@ export const MATERIALS: MaterialPreset[] = [
       ],
       event: { voice: 'swell', color: 'pink', dur: [2, 3.5], sweep: [200, 600, 180], amp: 0.03 },
       rate: 0.06,
-    },
-  },
-  {
-    // a real sky in a glass ball: three.js's Preetham sky, ray-marched 3D cumulus, the sun where it is now (scene/skyBall.ts)
-    id: 'sky', label: 'Sky', hint: 'The sky above you right now, with real 3D clouds; drag for a breeze, hold to clear the sun', group: 'atmosphere', sessionSafe: true,
-    swatch: 'linear-gradient(170deg,#2b6fd1,#7db8ea 55%,#f4f1ea 80%)',
-    gen: { ...NONE, sky: 1, matte: 1 },
-    physics: { rippleK: 6, rippleSpeed: 0.25, rippleDecay: 1.4, rippleAmp: 0.004, jelly: 0.06, fluid: 0.08 },
-    sound: {
-      // open air: a soft, high breeze; a touch is a breath of wind
-      bed: [
-        { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 1400, q: 0.5 }, gain: 0.006, lfo: { target: 'gain', rate: 0.04, depth: 0.003 }, follow: 'wind' },
-        { kind: 'noise', color: 'pink', filter: { type: 'bandpass', freq: 500, q: 0.7 }, gain: 0.008, lfo: { target: 'freq', rate: 0.03, depth: 120 } },
-      ],
-      event: { voice: 'swell', color: 'pink', dur: [1.4, 2.4], sweep: [300, 1600, 280], amp: 0.03 },
-      rate: 0.03,
-      // birdsong comes from the scene, in daylight only
-      cues: { bird: { voice: 'chirp', range: [2200, 3400], count: [4, 3], amp: 0.006 } },
     },
   },
   {

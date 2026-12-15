@@ -35,7 +35,7 @@ export const COMFORT_KEY = 'break-ball.comfort';
 const MUSIC_KEY = 'break-ball.music-on';
 const MUSIC_VOL_KEY = 'break-ball.music-volume';
 export const DEFAULT_MIX: MixLevels = {
-  orb: 0.8, rain: 0, wind: 0, waves: 0, birdsong: 0, tone40: 0, tone136: 0, binaural: 0, breath: 0.5,
+  orb: 0.8, rain: 0, wind: 0, waves: 0, birdsong: 0, fire: 0, tone40: 0, tone136: 0, binaural: 0, breath: 0.5,
 };
 /** saved levels for sounds that still exist; anything else is dropped */
 function cleanMix(saved: Partial<MixLevels>): MixLevels {

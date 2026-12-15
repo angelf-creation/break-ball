@@ -23,7 +23,7 @@ import type { MixLevels } from '../state/types';
 
 /** loudest each mixer channel gets at slider 1 (balances very different sources) */
 const CH_MAX: Record<keyof MixLevels, number> = {
-  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
+  orb: 1, rain: 0.5, wind: 0.45, waves: 0.55, birdsong: 0.6, fire: 0.22, tone40: 0.22, tone136: 0.07, binaural: 0.06, breath: 1.4,
 };
 
 const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -450,7 +450,7 @@ export class AudioEngine {
 
     // every other channel: built the first time its slider is turned up (ensureChannel), so
     // nothing silent is ever running
-    (['rain', 'wind', 'waves', 'birdsong', 'tone40', 'tone136', 'binaural'] as const).forEach(mixCh);
+    (['rain', 'wind', 'waves', 'birdsong', 'fire', 'tone40', 'tone136', 'binaural'] as const).forEach(mixCh);
 
     if (this.mix) this.setMix(this.mix);
 
@@ -512,6 +512,8 @@ export class AudioEngine {
       case 'wind': this.buildWind(out); break;
       case 'waves': this.buildWaves(out); break;
       case 'birdsong': this.built.delete(k); this.ensureRecording('birdsong'); break;
+      // the same campfire recording the Campfire scene plays, as a bed of its own
+      case 'fire': this.built.delete(k); this.ensureRecording('fire'); break;
       // pure tones (labelled neutrally in the UI: frequency only, no claims)
       case 'tone40': this.osc('sine', 40).connect(out); break;
       case 'tone136': this.osc('sine', 136.1).connect(out); break;
@@ -611,12 +613,12 @@ export class AudioEngine {
    * Fails quietly (e.g. offline before the file was cached): the channel stays silent, or plays
    * its synthesised stand-in (`fallback`) if it has one.
    */
-  private async ensureRecording(k: 'birdsong' | 'rain', fallback?: () => void) {
+  private async ensureRecording(k: 'birdsong' | 'rain' | 'fire', fallback?: () => void) {
     if (this.recordings.has(k) || !this.ctx) return;
     this.recordings.add(k);
     const ctx = this.ctx;
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}audio/${k}.m4a`);
+      const res = await fetch(`${import.meta.env.BASE_URL}audio/${k === 'fire' ? 'fireplace' : k}.m4a`);
       if (!res.ok) throw new Error(String(res.status));
       const raw = await ctx.decodeAudioData(await res.arrayBuffer());
       const fade = Math.min(Math.floor(raw.sampleRate * 2), Math.floor(raw.length / 4));

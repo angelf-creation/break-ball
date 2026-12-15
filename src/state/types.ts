@@ -2,7 +2,7 @@ export type MaterialId =
   | 'default' | 'glass' | 'jelly' | 'dust' | 'water' | 'powder'
   | 'ice'
   | 'flower' | 'mushroom' | 'root' | 'medusa' | 'pillow'
-  | 'bubble' | 'ferro' | 'sky' | 'frost'
+  | 'bubble' | 'ferro' | 'frost'
   | 'snow' | 'starfall' | 'wrap' | 'ink' | 'fire';
 export type PatternId = 'opcell' | 'moire' | 'cymatic' | 'ganzfeld';
 export type ArtistId = 'default' | 'turrell' | 'janssens' | 'cruzdiez' | 'eliasson' | 'pashgian' | 'corse';
@@ -17,7 +17,7 @@ export type AppMode = 'session' | 'play';
 export type VideoKind = 'desktop' | 'phone';
 
 export const MATERIAL_ORDER: MaterialId[] = [
-  'default', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'sky', 'water', 'ferro', 'powder',
+  'default', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'water', 'ferro', 'powder',
   'ice', 'frost', 'snow', 'fire', 'starfall',
   'flower', 'mushroom', 'root', 'medusa', 'pillow', 'wrap',
 ];
@@ -76,6 +76,7 @@ export interface MixLevels {
   wind: number;
   waves: number;
   birdsong: number; // CC0 field recording (see CREDITS.md)
+  fire: number; // the campfire recording (see CREDITS.md)
   tone40: number; // pure 40 Hz tone
   tone136: number; // pure 136.1 Hz tone
   binaural: number; // 6 Hz difference between ears (headphones)

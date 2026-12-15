@@ -602,11 +602,14 @@ void main(){
     // gel: the pattern is sunk inside and softened; light pools on the side away from the lamp
     float pool = exp(-sq(length(p - normalize(-L.xy + 1e-3) * 0.5) / 0.55));
     vec3 gel = palette(0.25 + 0.3 * vDir.y + 0.15 * vDir.x + uTime * 0.006);
-    body = mix(body, gel * (0.4 + 0.5 * T), 0.42);
+    // a refracting gel stays clear: the colour is mostly left to the absorption
+    body = mix(body, gel * (0.4 + 0.5 * T), 0.42 * (1.0 - 0.75 * uRefract));
     body += gel * pool * 0.32;
     vec3 sss = body * 1.06 * (0.55 + 0.5 * wrap) + mix(body, vec3(1.0), 0.35) * 0.3 * sq(1.0 - NdV)
              + mix(uLightColor, vec3(1.0), 0.6) * (0.16 * pow(NdH, 18.0) + 0.25 * pow(NdH, 140.0));
     sss = mix(vec3(lum(sss)), sss, 1.15);
+    // clear gel: a wet, crisp highlight and a bright inner edge where light runs round inside
+    sss += uRefract * (vec3(1.0) * 0.9 * pow(NdH, 520.0) + gel * 0.22 * smoothstep(0.55, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r)));
     body = mix(body, sss, uSoft);
   }
 #endif

@@ -5,6 +5,7 @@ import { PATTERNS } from '../data/patterns';
 import { ARTISTS } from '../data/artists';
 import type { ArtistId, MaterialId } from '../state/types';
 import { CircleButton, Option, glassBtn } from './ui';
+import { WaveRange } from './WaveRange';
 
 type Variant = 'row' | 'chip';
 const wrap = (v: Variant) => (v === 'row' ? 'flex flex-col gap-0.5' : 'flex gap-2 overflow-x-auto no-scrollbar pb-1');
@@ -188,27 +189,24 @@ export function SoundControl({ compact = false }: { compact?: boolean }) {
         type="button"
         aria-pressed={enabled}
         onClick={() => store.set((s) => ({ sound: { ...s.sound, enabled: !s.sound.enabled } }))}
-        className={`shrink-0 whitespace-nowrap flex items-center gap-2 tap rounded-btn px-4 py-2.5 text-[13px] ${
+        className={`shrink-0 whitespace-nowrap flex items-center gap-2 tap rounded-btn px-4 h-12 text-[13.5px] ${
           enabled ? glassBtn(true) : `${glassBtn(false)} border-white/10 text-white/60 hover:text-white/90`
         }`}
       >
-        <SpeakerIcon on={enabled} />
+        <SpeakerIcon on={enabled} size={16} />
         {enabled ? 'Sound on' : 'Enable sound'}
       </button>
-      <label className={`flex items-center gap-2.5 ${compact ? 'flex-1' : ''} ${enabled ? '' : 'opacity-40'}`}>
-        <span className="text-[10px] uppercase tracking-[0.2em] text-white/40">Vol</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
+      <div className={`flex items-center gap-2.5 ${compact ? 'flex-1 min-w-0' : ''}`}>
+        <span className={`text-[10px] uppercase tracking-[0.2em] text-white/40 ${enabled ? '' : 'opacity-40'}`} aria-hidden>Vol</span>
+        <WaveRange
+          variant="bars"
+          label="Volume"
           value={volume}
           disabled={!enabled}
-          aria-label="Volume"
-          onChange={(e) => store.set((s) => ({ sound: { ...s.sound, volume: +e.target.value } }))}
-          className="range flex-1"
+          onChange={(v) => store.set((s) => ({ sound: { ...s.sound, volume: v } }))}
+          className="flex-1"
         />
-      </label>
+      </div>
     </div>
   );
 }
