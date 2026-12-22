@@ -186,6 +186,44 @@ body {
   border-radius: 4px;
 }
 .wave-range.is-disabled { opacity: 0.4; }
+/* the drag lens: a small slab of glass over the thumb, the track magnified inside it */
+.wave-range.is-dragging .wave-thumb { opacity: 0; }
+.wave-lens {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  pointer-events: none;
+  /* clear glass: the track underneath is frosted away, the magnified copy sits sharp on top */
+  background: rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(5px) saturate(150%);
+  backdrop-filter: blur(5px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 -6px 10px -6px rgba(255, 255, 255, 0.12),
+    0 4px 12px -6px rgba(0, 0, 0, 0.35);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: waveLensIn 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* the glass itself: a soft sheen from the upper left, over the magnified track */
+.wave-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 80% at 28% 12%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%);
+}
+.wave-lens-in { position: absolute; }
+.wave-lens-in > .wave-bars,
+.wave-lens-in .wave-fill > .wave-bars { height: 100%; }
+@keyframes waveLensIn {
+  from { scale: 0.35; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wave-lens { animation: none; transition: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .wave-fill, .wave-thumb { transition: none; }
 }
@@ -252,6 +290,27 @@ body {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  /* the tab bar the scene draws its glass lens under (scene/lens.ts): no blur, so the lens and
+     the scene it bends stay sharp; the darker fill keeps the labels readable */
+  .lens-host {
+    background: linear-gradient(135deg, rgba(20, 14, 34, 0.42) 0%, rgba(20, 14, 34, 0.3) 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* the top-bar buttons sit straight over the scene too: no blur, so their lens stays sharp */
+  .lens-bar .glass-surface {
+    background: linear-gradient(135deg, rgba(20, 14, 34, 0.42) 0%, rgba(20, 14, 34, 0.3) 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* the selected tab: the lens is its body; a faint fill and edge remain as the fallback */
+  .lens-tab-on {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.035);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    transition: background-color 300ms, box-shadow 300ms;
   }
 
   /* the ONE primary action: solid white, dark text */

@@ -19,6 +19,7 @@ import type { Fireplace } from './fireplace';
 import { makeFrostTexture, makeRootTexture, makeSphereLattice } from './growth';
 import { buildCreature, CREATURE_KEYS, type Creature, type CreatureKey } from './creatures';
 import { orbVertex, orbFragment } from './shaders/orb';
+import { LENS_SLOTS, lensShader, lensTargets } from './lens';
 import {
   particleVertex, particleFragment, fogVertex, fogFragment, backdropVertex, backdropFragment, ditherShader,
 } from './shaders/atmosphere';
@@ -100,6 +101,12 @@ export class OrbScene {
   private nebula: THREE.Points[];
   private specks: THREE.Points[];
   private dither: ShaderPass;
+  /** the HUD's glass lens (scene/lens.ts): springs toward lensTarget, in buffer px (y up) */
+  private lensPass: ShaderPass;
+  private lenses = LENS_SLOTS.map(() => ({
+    x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, w: { x: 0, v: 0 }, h: { x: 0, v: 0 }, a: { x: 0, v: 0 }, m: { x: 0, v: 0 }, placed: false,
+  }));
+  private containerRect = { left: 0, top: 0 };
   private backdrop: THREE.Mesh;
   // Winter Globe: snow falling in the background, behind the globe (never in front of its scene)
   private bgSnow: THREE.Mesh;
@@ -602,6 +609,10 @@ export class OrbScene {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.55, 0.72);
     this.composer.addPass(this.bloom);
+    // glass lens under the HUD's selected control: bends the frame in linear light, before output
+    this.lensPass = new ShaderPass(lensShader);
+    this.lensPass.enabled = false;
+    this.composer.addPass(this.lensPass);
     this.composer.addPass(new OutputPass());
     this.dither = new ShaderPass(ditherShader);
     this.composer.addPass(this.dither);
@@ -612,6 +623,7 @@ export class OrbScene {
       this.specks[0].geometry,
       ...[...this.dust, ...this.nebula, ...this.specks].map((p) => p.material as THREE.Material),
       this.dither.material,
+      this.lensPass.material,
       ...this.fogMeshes.map((m) => m.material as THREE.Material),
     );
 
@@ -646,6 +658,8 @@ export class OrbScene {
     const h = Math.max(1, this.container.clientHeight);
     const compact = w < 768;
     const pr = Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 1.75) * this.quality;
+    const cr = this.container.getBoundingClientRect();
+    this.containerRect = { left: cr.left, top: cr.top };
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = `${w}px`;
@@ -1662,8 +1676,62 @@ export class OrbScene {
     this.bloom.strength *= 1 - 0.92 * this.gen.fire;
     U.uBleedAmt.value += U.uBloom.value * 0.14;
 
+    this.updateLens(s.reducedMotion, s.comfort, dt);
     this.composer.render(dt);
   };
+
+  /**
+   * The HUD lenses (scene/lens.ts). The tab lens travels to the selected tab on a spring with one
+   * soft overshoot, stretching along the way it moves and narrowing to keep its volume; the button
+   * lens appears in place and swells while pressed. Reduced motion: they jump, no stretch or swell.
+   * Comfort: they bend less. The pass is skipped entirely while no lens is showing.
+   */
+  private updateLens(reducedMotion: boolean, comfort: boolean, dt: number) {
+    const pr = this.U.uPixelRatio.value as number;
+    const res = this.U.uResolution.value as THREE.Vector2;
+    const u = this.lensPass.uniforms;
+    const rect = u.uRect.value as number[], look = u.uLook.value as number[];
+    let any = false;
+    LENS_SLOTS.forEach((slot, i) => {
+      const L = this.lenses[i], t = lensTargets[slot];
+      // the target in drawing-buffer pixels, y up
+      const tx = (t.x - this.containerRect.left + t.w / 2) * pr;
+      const ty = res.y - (t.y - this.containerRect.top + t.h / 2) * pr;
+      const tw = (t.w / 2) * pr, th = (t.h / 2) * pr;
+      // first showing (or fully faded, or a lens that never travels): appear in place
+      if (t.w > 0 && (!L.placed || reducedMotion || L.a.x < 0.01 || (!t.travel && t.on && L.a.x < 0.5))) {
+        L.x.x = tx; L.y.x = ty; L.w.x = tw; L.h.x = th;
+        L.x.v = L.y.v = L.w.v = L.h.v = 0;
+        L.placed = true;
+      }
+      springTo(L.x, tx, 15, 0.72, dt);
+      springTo(L.y, ty, 15, 1, dt);
+      springTo(L.w, tw, 18, 0.8, dt);
+      springTo(L.h, th, 18, 1, dt);
+      springTo(L.a, t.on ? 1 : 0, reducedMotion ? 30 : 11, 1, dt);
+      // a press swells the glass: quick in, a soft overshoot back out
+      springTo(L.m, reducedMotion ? 0 : t.press, t.press > L.m.x ? 26 : 14, 0.55, dt);
+      const amt = Math.max(0, Math.min(1, L.a.x));
+      const o = i * 4;
+      look[o] = L.placed && amt > 0.003 ? amt : 0;
+      if (look[o] === 0) return;
+      any = true;
+      // stretch along the travel, a little narrower across it (capped, so it never smears)
+      const speed = Math.abs(L.x.v) / Math.max(1, pr); // CSS px per second
+      const st = reducedMotion ? 0 : Math.min(0.32, speed / 2600);
+      const swell = 1 + 0.05 * L.m.x;
+      rect[o] = L.x.x; rect[o + 1] = L.y.x;
+      rect[o + 2] = Math.max(1, L.w.x * (1 + st) * swell);
+      rect[o + 3] = Math.max(1, L.h.x * (1 - st * 0.35) * swell);
+      look[o + 1] = (comfort ? 1.05 : 1.1) + (comfort ? 0.04 : 0.1) * Math.max(0, L.m.x);
+      look[o + 2] = comfort ? 0.55 : 1;
+      look[o + 3] = (Number.isFinite(t.radius) ? t.radius : 1e4) * pr;
+    });
+    this.lensPass.enabled = any;
+    if (!any) return;
+    (u.uRes.value as number[])[0] = res.x;
+    (u.uRes.value as number[])[1] = res.y;
+  }
 
   dispose() {
     cancelAnimationFrame(this.raf);

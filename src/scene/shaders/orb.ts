@@ -624,7 +624,7 @@ void main(){
   }
 #endif
 
-  // ---- Psilocybin: the root network, violet and blue, breathing and melting ----
+  // ---- Root: the root network, violet and blue, breathing and melting ----
   // The same growth (the texture stores WHEN each twig was reached), seen as on a mushroom
   // trip: the ground breathes in slow waves, the space swirls and wobbles, colour travels
   // outward in rings, and the channels glow cyan.

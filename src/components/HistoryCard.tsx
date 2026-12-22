@@ -71,10 +71,6 @@ export function HistoryCard({ inline = false }: { inline?: boolean }) {
         </div>
       </div>
       <p className={`mt-3 leading-[1.65] text-white/70 ${inline ? 'text-[12.5px]' : 'text-[13px]'}`}>{a.history}</p>
-      <p className="mt-3 text-[12px] leading-relaxed text-white/45">
-        <span className="text-white/60">In the orb · </span>
-        {a.inOrb}
-      </p>
     </section>
   );
 }

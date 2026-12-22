@@ -89,7 +89,28 @@ export function migrate(v: unknown): { entries: JournalEntry[]; current: boolean
     }
   } else clean = false;
   out.sort((a, b) => a.at.localeCompare(b.at));
-  return { entries: out, current, clean };
+  const entries = dedupe(out);
+  if (entries.length !== out.length) clean = false; // rewrite without the doubles (the original goes to the backup)
+  return { entries, current, clean };
+}
+
+/** Two entries that started within this many ms of each other are the same session. */
+const SAME_START_MS = 5000;
+const startMs = (e: JournalEntry) => Date.parse(e.startedAt);
+
+/**
+ * One entry per session. A session could be logged twice when the app was open in two
+ * tabs (each tab's timer finished it) or restored after sleep while another tab ran on.
+ * The doubles share a start time; the longest record is kept.
+ */
+function dedupe(list: JournalEntry[]): JournalEntry[] {
+  const out: JournalEntry[] = [];
+  for (const e of list) {
+    const i = out.findIndex((o) => Math.abs(startMs(o) - startMs(e)) < SAME_START_MS);
+    if (i < 0) out.push(e);
+    else if (e.durationSec > out[i].durationSec) out[i] = e;
+  }
+  return out;
 }
 
 function write(entries: JournalEntry[]) {
@@ -122,7 +143,9 @@ export function readJournal(): JournalEntry[] {
 }
 
 export function addEntry(e: Omit<JournalEntry, 'id'>): JournalEntry[] {
-  const list = [...readJournal(), { ...e, id: `${Date.parse(e.at)}-${Math.random().toString(36).slice(2, 7)}` }];
+  const entry = { ...e, id: `${Date.parse(e.at)}-${Math.random().toString(36).slice(2, 7)}` };
+  // the same session already logged (another tab finished it first): keep one record
+  const list = dedupe([...readJournal(), entry]);
   try {
     write(list);
   } catch {

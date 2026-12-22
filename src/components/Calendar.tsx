@@ -128,8 +128,18 @@ export function CalendarCard() {
             >
               <span className={`text-[13px] leading-none ${done ? 'font-bold' : ''}`}>{d}</span>
               {done && (
-                <span className="mt-1 whitespace-nowrap text-[10px] leading-none text-white/90">
-                  {done.items.length}× {Math.max(1, Math.round(done.sec / 60))}m
+                // total minutes of the day, and one dot per break (not "2× 17m", which read as 2 × 17)
+                <span className="mt-1 flex flex-col items-center gap-[3px] leading-none" aria-hidden>
+                  <span className="whitespace-nowrap text-[10px] text-white/90 tabular-nums">
+                    {Math.max(1, Math.round(done.sec / 60))}
+                    <span className="hidden sm:inline"> min</span>
+                    <span className="sm:hidden">m</span>
+                  </span>
+                  <span className="flex gap-[2px]">
+                    {Array.from({ length: Math.min(done.items.length, 4) }, (_, j) => (
+                      <span key={j} className="h-[3px] w-[3px] rounded-full bg-white/80" />
+                    ))}
+                  </span>
                 </span>
               )}
             </button>

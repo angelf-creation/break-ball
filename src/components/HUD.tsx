@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
 import { setMusicOn, store, useStore } from '../state/store';
 import { ArtistPicker, MaterialPicker, PatternPicker, SpeakerIcon } from './Controls';
 import { Sessions } from './Sessions';
@@ -8,6 +8,7 @@ import { CalendarCard } from './Calendar';
 import { HolidayGreeting } from './HolidayGreeting';
 import { HistoryCard } from './HistoryCard';
 import { BreathIndicator, SessionToast } from './BreathIndicator';
+import { aimLens } from '../scene/lens';
 import { CircleButton, IconButton, Label, Panel, glass, glassBtn } from './ui';
 
 /**
@@ -71,6 +72,60 @@ function CalendarButton() {
       </svg>
     </CircleButton>
   );
+}
+
+/**
+ * The top-bar buttons' glass lens (scene/lens.ts): with a mouse it sits under the button you
+ * hover; on touch it shows only while a finger is down. Pressing swells it. Off in a session.
+ */
+function useButtonLens(bar: RefObject<HTMLElement | null>) {
+  const sessionActive = useStore((s) => s.session.id !== 'free');
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || sessionActive) {
+      aimLens('button', null, false);
+      return;
+    }
+    const hover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    let cur: HTMLElement | null = null;
+    let pressed = false;
+    const show = () => aimLens('button', cur, !!cur && (pressed || hover), { press: pressed ? 1 : 0, radius: 7 });
+    const buttonOf = (e: Event) => ((e.target as Element | null)?.closest?.('button') as HTMLElement | null) ?? null;
+    const over = (e: PointerEvent) => {
+      const b = buttonOf(e);
+      if (b === cur) return;
+      cur = b;
+      show();
+    };
+    const leave = () => {
+      cur = null;
+      pressed = false;
+      aimLens('button', null, false);
+    };
+    const down = (e: PointerEvent) => {
+      cur = buttonOf(e);
+      pressed = true;
+      show();
+    };
+    const up = () => {
+      if (!pressed) return;
+      pressed = false;
+      show();
+    };
+    el.addEventListener('pointerover', over);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerover', over);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      aimLens('button', null, false);
+    };
+  }, [bar, sessionActive]);
 }
 
 /** Closes the sound panel on a tap or click anywhere outside it (and outside its button), or on Escape. */
@@ -139,6 +194,8 @@ function DesktopHUD() {
   const sessionActive = useStore((s) => s.session.id !== 'free');
   const soundRef = useRef<HTMLDivElement>(null);
   useDismissSound(soundRef);
+  const barRef = useRef<HTMLDivElement>(null);
+  useButtonLens(barRef);
   const calendarOpen = useStore((s) => s.calendarOpen);
   const { globe, seen } = useGlobeSeen();
   return (
@@ -161,7 +218,7 @@ function DesktopHUD() {
           <Wordmark />
         </div>
       )}
-      <div className="absolute top-5 right-6 z-30">
+      <div ref={barRef} className="lens-bar absolute top-5 right-6 z-30">
         <Dimmable level="soft" className="flex items-center gap-2">
           <CalendarButton />
           <MusicButton />
@@ -251,6 +308,28 @@ function MobileHUD() {
   const stackRef = useRef<HTMLDivElement>(null);
   const soundRef = useRef<HTMLDivElement>(null);
   useDismissSound(soundRef);
+  // the glass lens under the selected tab (drawn by the scene, scene/lens.ts); none in a session
+  const navRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useButtonLens(barRef);
+  const lensOn = !!tab && tab !== 'sound' && !sessionActive;
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const aim = () => {
+      const sel = lensOn ? nav.querySelector(`[data-tab="${tab}"]`) : null;
+      aimLens('tab', sel, lensOn);
+    };
+    aim();
+    const ro = new ResizeObserver(aim);
+    ro.observe(nav);
+    window.addEventListener('resize', aim);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', aim);
+    };
+  }, [tab, lensOn]);
+  useEffect(() => () => aimLens('tab', null, false), []);
   // one sheet at a time: opening the calendar closes whichever tab was open
   useEffect(() => {
     if (calendarOpen) setTab(null);
@@ -272,7 +351,7 @@ function MobileHUD() {
 
   return (
     <>
-      <div className="absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-end px-4 gap-2">
+      <div ref={barRef} className="lens-bar absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-end px-4 gap-2">
         <Dimmable level="soft" className="shrink-0 flex items-center gap-2">
           <MusicButton />
           <SoundButton />
@@ -335,18 +414,19 @@ function MobileHUD() {
           {tab === 'session' && <Sessions />}
         </div>
         {/* tab bar: inner padding keeps labels off the pill's curve, gaps keep tabs apart */}
-        <nav className={`${glass} rounded-panel flex gap-1 p-2`} aria-label="Controls">
+        <nav ref={navRef} className={`${glass} lens-host rounded-panel flex gap-1 p-2`} aria-label="Controls">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
+              data-tab={t.id}
               aria-expanded={tab === t.id}
               onClick={() => {
                 setTab((cur) => (cur === t.id ? null : t.id));
                 store.set({ calendarOpen: false, mixerOpen: false });
               }}
-              className={`flex-1 min-w-0 rounded-btn px-1 py-3 text-[12px] ${
-                tab === t.id ? glassBtn(true) : `${glassBtn(false)} text-white/75`
+              className={`flex-1 min-w-0 px-1 py-3 text-[12px] ${
+                tab === t.id ? 'rounded-full lens-tab-on' : `rounded-btn ${glassBtn(false)} text-white/75`
               }`}
             >
               {t.label}

@@ -311,7 +311,7 @@ export const MATERIALS: MaterialPreset[] = [
     },
   },
   {
-    id: 'root', label: 'Psilocybin', hint: 'Violet and blue roots breathing and melting, like a mushroom trip', group: 'organic', sessionSafe: true,
+    id: 'root', label: 'Root', hint: 'Violet and blue roots breathing and melting, like a mushroom trip', group: 'organic', sessionSafe: true,
     swatch: 'linear-gradient(135deg,#1430c8,#7a2ad9 50%,#f06ae6)',
     gen: { ...NONE, root: 1, matte: 0.8 },
     physics: { rippleK: 12, rippleSpeed: 0.4, rippleDecay: 2, rippleAmp: 0.005, jelly: 0, fluid: 0 },

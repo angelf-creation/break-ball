@@ -1,4 +1,5 @@
-import { memo, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useStore } from '../state/store';
 
 /**
  * A range control drawn as sound: `bars` is a waveform of bars (the master and music volume),
@@ -7,6 +8,10 @@ import { memo, type CSSProperties } from 'react';
  * Interaction is a real <input type="range"> laid invisibly over the drawing, so drag, click,
  * touch, arrow keys and screen readers all behave natively and smoothly; the drawing only
  * follows the value. Nothing is animated per frame: the fill is a CSS clip.
+ *
+ * While you drag, the thumb opens into a small glass lens that magnifies the track under it, and
+ * stretches a little along a fast drag. The panel behind the sliders is frosted (solid in a
+ * session), so this lens is drawn in the page, magnifying the track itself, not the scene.
  */
 
 // one fixed waveform, shared by every bar control: a soft swell with a few transients,
@@ -36,6 +41,8 @@ const Bars = memo(function Bars({ lit }: { lit?: boolean }) {
   );
 });
 
+const LENS_MAG = 1.7;
+
 const Wave = memo(function Wave({ lit }: { lit?: boolean }) {
   return (
     <svg className={`wave-line ${lit ? 'wave-lit' : ''}`} viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden>
@@ -55,17 +62,81 @@ interface Props {
 
 export function WaveRange({ value, onChange, label, variant = 'wave', disabled = false, className = '' }: Props) {
   const v = Math.max(0, Math.min(1, value));
+  // the drag lens: the track's size while a drag lasts, and how fast the value is moving
+  const box = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ w: number; h: number } | null>(null);
+  const last = useRef({ v, t: 0 });
+  const [stretch, setStretch] = useState(0);
+  useEffect(() => {
+    if (!drag) return;
+    const end = () => {
+      setDrag(null);
+      setStretch(0);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, [drag]);
+  // relax the stretch once the value stops moving
+  useEffect(() => {
+    if (!stretch) return;
+    const id = window.setTimeout(() => setStretch(0), 120);
+    return () => window.clearTimeout(id);
+  }, [stretch, v]);
+  const still = useStore((s) => s.reducedMotion);
+  const change = (next: number) => {
+    if (drag && !still) {
+      const now = performance.now();
+      const dt = Math.max(16, now - last.current.t) / 1000;
+      setStretch(Math.min(0.24, (Math.abs(next - last.current.v) / dt) * 0.09));
+      last.current = { v: next, t: now };
+    }
+    onChange(next);
+  };
+  const startDrag = () => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r || disabled) return;
+    last.current = { v, t: performance.now() };
+    setDrag({ w: r.width, h: r.height });
+  };
   const clip: CSSProperties = { clipPath: `inset(-4px ${(1 - v) * 100}% -4px 0)` };
   // the handle rides on the wave line (bars have no handle: the lit edge is the handle)
   const y = 50 - (5 / 16) * 100 * Math.sin(v * WAVE_PERIODS * 2 * Math.PI);
   const Draw = variant === 'bars' ? Bars : Wave;
+  const lensY = variant === 'wave' ? y : 50;
+  const D = variant === 'wave' ? 34 : 40; // lens diameter, px
   return (
-    <div className={`wave-range is-${variant} ${disabled ? 'is-disabled' : ''} ${className}`}>
+    <div ref={box} className={`wave-range is-${variant} ${disabled ? 'is-disabled' : ''} ${drag ? 'is-dragging' : ''} ${className}`}>
       <Draw />
       <div className="wave-fill" style={clip}>
         <Draw lit />
       </div>
       {variant === 'wave' && <span className="wave-thumb" style={{ left: `${v * 100}%`, top: `${y}%` }} aria-hidden />}
+      {drag && (
+        <span
+          className="wave-lens"
+          style={{ left: `${v * 100}%`, top: `${lensY}%`, width: D, height: D, transform: `translate(-50%, -50%) scaleX(${1 + stretch}) scaleY(${1 - stretch * 0.3})` }}
+          aria-hidden
+        >
+          <span
+            className="wave-lens-in"
+            style={{
+              width: drag.w * LENS_MAG,
+              height: drag.h * LENS_MAG,
+              left: D / 2 - v * drag.w * LENS_MAG,
+              top: D / 2 - (lensY / 100) * drag.h * LENS_MAG,
+            }}
+          >
+            <Draw />
+            <span className="wave-fill" style={clip}>
+              <Draw lit />
+            </span>
+          </span>
+        </span>
+      )}
       <input
         type="range"
         min={0}
@@ -75,7 +146,8 @@ export function WaveRange({ value, onChange, label, variant = 'wave', disabled =
         disabled={disabled}
         aria-label={label}
         aria-valuetext={`${Math.round(v * 100)}%`}
-        onChange={(e) => onChange(+e.target.value)}
+        onPointerDown={startDrag}
+        onChange={(e) => change(+e.target.value)}
       />
     </div>
   );
