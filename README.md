@@ -45,8 +45,8 @@ src/
 - **Haze and specks** are drawn in two passes, inside the ball (under the glass) and outside it, crossing over softly at the surface: fog spills outward, motes drift past the glass, powder settles on the floor, hangs below the ball and lifts when touched.
 - **Luminous field:** four large, slowly drifting colour fields swing through the active artist's whole palette, and the orb's light bleeds past its silhouette. A final triangular dither pass (about 1.5 steps of 8-bit, in sRGB, highp) stops the soft gradients from banding on phone screens.
 - **Two modes, one engine:** `mode` and `pace` live in the store. Session mode runs every time-based uniform at 0.25× (ripple height damped too); play mode is unclamped. In tier 1 the mode follows the session: starting one switches to session mode, ending it returns to play.
-- **Breathing:** Calm (default: 3 s in, 0.7 s hold, 4 s out, 2 s rest), Simple (4 in, 6 out) and 4-7-8. The choice is kept in localStorage. The whole orb scales with the breath (cosine-eased); the phase word sits in the orb's centre, and the rest has no word. No progress dots, no outer ring.
-- **Type:** fonts are self-hosted in `public/fonts`. Laginchy (one weight only) for headlines, sublines, artist names and breath words: hierarchy by size and opacity. Satoshi 400 for everything else, 700 for emphasis, active states and key numbers.
+- **Breathing:** Calm (default: 3 s in, 0.7 s hold, 4 s out, 2 s rest), Simple (5 in, 8 out) and 4-7-8. The choice is kept in localStorage. The whole orb scales with the breath (cosine-eased); the phase word sits in the orb's centre, and the rest has no word. No progress dots, no outer ring.
+- **Type:** fonts are self-hosted in `public/fonts`. EasyBond (one weight only) for headlines, sublines, artist names and breath words: hierarchy by size and opacity. Satoshi 400 for everything else, 700 for emphasis, active states and key numbers.
 - **Framing:** the HUD reports how much of the bottom it covers (`uiInsetBottom`), and the scene centres the orb in the space that is left.
 - **Smooth transitions:** material, pattern, artist form and palette, light, and session weight are all damped every frame. Nothing switches instantly.
 - **Moiré safety:** the moiré drifts on a roughly 90 s period, its contrast is capped, and rings fade out before they reach pixel scale. With reduced motion turned on, the drift stops.
@@ -59,8 +59,11 @@ src/
 
 ## History card sources
 
-- Turrell, perceptual psychology at Pomona (BA 1965): Wikipedia; Pomona College Museum of Art
-- Janssens, haze installations since the late 1990s and *yellowbluepink* (Wellcome Collection, 2015–16): Google Arts & Culture; Wellcome Collection
-- Cruz-Diez, Physichromie (1959) and Chromosaturation (1965): Pérez Art Museum Miami; Phillips
-- Eliasson, *The Weather Project*: Tate press release; Art21
-- Pashgian and Corse: history text supplied by the project brief (not independently re-sourced here)
+Each “Did you know?” card links its source under the text. The text is our own summary; only the artists’ own words are quoted.
+
+- Turrell: Barnebys, “James Turrell: 8 facts to know”
+- Janssens: Studio International interview (Hot Pink Turquoise, South London Gallery)
+- Cruz-Diez: cruz-diez.com, About
+- Eliasson: The Arts Society, “Five fantastic facts about Olafur Eliasson”; littlesun.com
+- Pashgian: Solution Base, “Helen Pashgian: top 5 facts”
+- Corse: Pace Gallery artist page

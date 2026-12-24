@@ -3,6 +3,7 @@ import { store, useStore } from '../state/store';
 import { breathAt, sessionElapsed, phaseWord, BREATH_BY_ID } from '../time/breath';
 import { SESSION_BY_ID } from '../data/sessions';
 import { startSession, useNow } from './hooks';
+import { tr, useT } from '../i18n';
 
 /**
  * Session guidance. The orb itself breathes (OrbScene scales it); this only adds
@@ -11,6 +12,7 @@ import { startSession, useNow } from './hooks';
  * instead of in and out) and NO outer stroke ring (it caps the expansion).
  */
 export function BreathIndicator() {
+  const t = useT();
   const id = useStore((s) => s.session.id);
   const preset = useStore((s) => s.breathPreset);
   const compact = useStore((s) => s.isCompact);
@@ -28,7 +30,8 @@ export function BreathIndicator() {
       const b = breathAt(sessionElapsed(s.session.startedAt), s.breathPreset);
       const el = wordRef.current;
       if (el) {
-        const word = phaseWord(b.phase, s.breathPreset);
+        const w = phaseWord(b.phase, s.breathPreset);
+        const word = w ? tr(`phase.${b.phase}`, w) : '';
         // fade out, swap the word, fade back in; the rest phase stays empty
         if (word !== shown) {
           shown = word;
@@ -53,7 +56,8 @@ export function BreathIndicator() {
   const shown = s.durationSec > 0 ? Math.max(0, Math.ceil(s.durationSec - sessionElapsed(s.startedAt))) : elapsed;
   const mm = Math.floor(shown / 60);
   const ss = String(shown % 60).padStart(2, '0');
-  const label = SESSION_BY_ID[id]?.label ?? '';
+  const info = SESSION_BY_ID[id];
+  const label = !info ? '' : info.durationSec ? t('session.min', info.label, { n: info.durationSec / 60 }) : t('session.free', info.label);
 
   return (
     <>
@@ -81,7 +85,7 @@ export function BreathIndicator() {
       >
         <span>{label}</span>
         <span className="text-white/30">·</span>
-        <span>{BREATH_BY_ID[preset].label}</span>
+        <span>{t(`breath.${preset}`, BREATH_BY_ID[preset].label)}</span>
         <span className="tabular-nums font-bold text-white/75">
           {mm}:{ss}
         </span>
@@ -90,7 +94,7 @@ export function BreathIndicator() {
           onClick={() => startSession('free')}
           className="tap rounded-btn px-3 py-1.5 text-white/75 hover:text-white"
         >
-          End
+          {t('sess.endShort', 'End')}
         </button>
       </div>
     </>

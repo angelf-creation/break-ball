@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { OrbScene } from '../scene/OrbScene';
 import type { AudioEngine } from '../audio/AudioEngine';
+import { tr } from '../i18n';
 import { store } from '../state/store';
 
 export function SceneCanvas({ audio }: { audio?: AudioEngine }) {
@@ -22,7 +23,7 @@ export function SceneCanvas({ audio }: { audio?: AudioEngine }) {
       });
     } catch (e) {
       console.error(e);
-      setError('WebGL is unavailable on this device or browser.');
+      setError(tr('scene.noWebgl', 'WebGL is unavailable on this device or browser.'));
     }
     return () => scene?.dispose();
   }, [audio]);

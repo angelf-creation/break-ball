@@ -6,6 +6,7 @@ import { ARTISTS } from '../data/artists';
 import type { ArtistId, MaterialId } from '../state/types';
 import { CircleButton, Option, glassBtn } from './ui';
 import { WaveRange } from './WaveRange';
+import { useT } from '../i18n';
 
 type Variant = 'row' | 'chip';
 const wrap = (v: Variant) => (v === 'row' ? 'flex flex-col gap-0.5' : 'flex gap-2 overflow-x-auto no-scrollbar pb-1');
@@ -36,6 +37,10 @@ function ShuffleIcon() {
  * menu; a one-material group selects directly. Empty groups are hidden.
  */
 export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
+  const t = useT();
+  const ml = (m: MaterialPreset) => t(`material.${m.id}`, m.label);
+  const mh = (m: MaterialPreset) => t(`material.${m.id}.hint`, m.hint);
+  const gl = (g: { id: string; label: string }) => t(`group.${g.id}`, g.label);
   const material = useStore((s) => s.material);
   const allowed = useAllowed();
   const groups = groupsWithMaterials(allowed);
@@ -50,7 +55,7 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
   const openGroup = groups.find((g) => g.id === open);
 
   const shuffle = (
-    <CircleButton aria-label="Shuffle material" title="Shuffle: pick one for me" onClick={() => shuffleMaterial(allowed)} size={variant === 'row' ? 30 : 34}>
+    <CircleButton aria-label={t('pick.shuffle', 'Shuffle material')} title={t('pick.shuffleTitle', 'Shuffle: pick one for me')} onClick={() => shuffleMaterial(allowed)} size={variant === 'row' ? 30 : 34}>
       <ShuffleIcon />
     </CircleButton>
   );
@@ -58,7 +63,7 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
   if (variant === 'chip') {
     return (
       <div className="flex flex-col gap-2">
-        <div role="group" aria-label="Material groups" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div role="group" aria-label={t('pick.groups', 'Material groups')} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {shuffle}
           {groups.map((g) => {
             const single = g.items.length === 1;
@@ -75,16 +80,16 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
                   if (single) pick(g.items[0].id);
                 }}
               >
-                {g.label}
+                {gl(g)}
               </Option>
             );
           })}
         </div>
         {openGroup && openGroup.items.length > 1 && (
-          <div role="group" aria-label={openGroup.label} className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          <div role="group" aria-label={gl(openGroup)} className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {openGroup.items.map((m) => (
-              <Option key={m.id} variant="chip" active={material === m.id} swatch={m.swatch} hint={m.hint} onClick={() => pick(m.id)}>
-                {m.label}
+              <Option key={m.id} variant="chip" active={material === m.id} swatch={m.swatch} hint={mh(m)} onClick={() => pick(m.id)}>
+                {ml(m)}
               </Option>
             ))}
           </div>
@@ -94,7 +99,7 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
   }
 
   return (
-    <div role="group" aria-label="Material" className="flex flex-col gap-0.5">
+    <div role="group" aria-label={t('hud.material', 'Material')} className="flex flex-col gap-0.5">
       {groups.map((g) => {
         const single = g.items.length === 1;
         const expanded = !single && open === g.id;
@@ -105,7 +110,7 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
               active={g.id === activeGroup && (single || !expanded)}
               aria-expanded={single ? undefined : expanded}
               swatch={single ? g.items[0].swatch : undefined}
-              hint={single ? g.items[0].hint : undefined}
+              hint={single ? mh(g.items[0]) : undefined}
               onClick={() => {
                 if (single) {
                   setOpen(g.id);
@@ -114,17 +119,17 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
               }}
             >
               <span className="flex items-baseline justify-between gap-2">
-                <span>{g.label}</span>
+                <span>{gl(g)}</span>
                 {!single && !expanded && g.id === activeGroup && (
-                  <span className="text-[11px] font-normal text-white/45">{MATERIAL_BY_ID[material].label}</span>
+                  <span className="text-[11px] font-normal text-white/45">{ml(MATERIAL_BY_ID[material])}</span>
                 )}
               </span>
             </Option>
             {expanded && (
               <div className="flex flex-wrap gap-1.5 pl-3 pr-1 pt-1 pb-1.5">
                 {g.items.map((m) => (
-                  <Option key={m.id} variant="chip" active={material === m.id} swatch={m.swatch} hint={m.hint} onClick={() => pick(m.id)} className="!px-3 !py-1.5 !text-[12px]">
-                    {m.label}
+                  <Option key={m.id} variant="chip" active={material === m.id} swatch={m.swatch} hint={mh(m)} onClick={() => pick(m.id)} className="!px-3 !py-1.5 !text-[12px]">
+                    {ml(m)}
                   </Option>
                 ))}
               </div>
@@ -134,19 +139,20 @@ export function MaterialPicker({ variant = 'row' }: { variant?: Variant }) {
       })}
       <div className="flex items-center gap-2 px-1 pt-2">
         {shuffle}
-        <span className="text-[11px] text-white/40">Shuffle</span>
+        <span className="text-[11px] text-white/40">{t('pick.shuffleShort', 'Shuffle')}</span>
       </div>
     </div>
   );
 }
 
 export function PatternPicker({ variant = 'row' }: { variant?: Variant }) {
+  const t = useT();
   const pattern = useStore((s) => s.pattern);
   return (
-    <div role="group" aria-label="Pattern" className={wrap(variant)}>
+    <div role="group" aria-label={t('hud.pattern', 'Pattern')} className={wrap(variant)}>
       {PATTERNS.map((p) => (
-        <Option key={p.id} variant={variant} active={pattern === p.id} hint={p.hint} onClick={() => store.set({ pattern: p.id })}>
-          {p.label}
+        <Option key={p.id} variant={variant} active={pattern === p.id} hint={t(`pattern.${p.id}.hint`, p.hint)} onClick={() => store.set({ pattern: p.id })}>
+          {t(`pattern.${p.id}`, p.label)}
         </Option>
       ))}
     </div>
@@ -159,21 +165,22 @@ const ARTIST_SWATCH = (id: ArtistId) => {
 };
 
 export function ArtistPicker({ variant = 'row' }: { variant?: Variant }) {
+  const t = useT();
   const artist = useStore((s) => s.artist);
   return (
-    <div role="group" aria-label="Artist and history" className={wrap(variant)}>
+    <div role="group" aria-label={t('pick.artists', 'Artist and history')} className={wrap(variant)}>
       {ARTISTS.map((a) => (
         <Option
           key={a.id}
           variant={variant}
           active={artist === a.id}
           swatch={ARTIST_SWATCH(a.id)}
-          hint={a.inOrb}
+          hint={t(`artist.${a.id}.inOrb`, a.inOrb)}
           display
           className={variant === 'row' ? '[@media(max-height:800px)]:!py-1.5' : ''}
           onClick={() => store.set({ artist: a.id, historyOpen: true })}
         >
-          {a.label}
+          {t(`artist.${a.id}.label`, a.label)}
         </Option>
       ))}
     </div>
@@ -181,6 +188,7 @@ export function ArtistPicker({ variant = 'row' }: { variant?: Variant }) {
 }
 
 export function SoundControl({ compact = false }: { compact?: boolean }) {
+  const t = useT();
   const enabled = useStore((s) => s.sound.enabled);
   const volume = useStore((s) => s.sound.volume);
   return (
@@ -194,13 +202,13 @@ export function SoundControl({ compact = false }: { compact?: boolean }) {
         }`}
       >
         <SpeakerIcon on={enabled} size={16} />
-        {enabled ? 'Sound on' : 'Enable sound'}
+        {enabled ? t('sound.on', 'Sound on') : t('sound.enable', 'Enable sound')}
       </button>
       <div className={`flex items-center gap-2.5 ${compact ? 'flex-1 min-w-0' : ''}`}>
-        <span className={`text-[10px] uppercase tracking-[0.2em] text-white/40 ${enabled ? '' : 'opacity-40'}`} aria-hidden>Vol</span>
+        <span className={`text-[10px] uppercase tracking-[0.2em] text-white/40 ${enabled ? '' : 'opacity-40'}`} aria-hidden>{t('sound.vol', 'Vol')}</span>
         <WaveRange
           variant="bars"
-          label="Volume"
+          label={t('sound.volume', 'Volume')}
           value={volume}
           disabled={!enabled}
           onChange={(v) => store.set((s) => ({ sound: { ...s.sound, volume: v } }))}

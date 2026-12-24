@@ -4,6 +4,7 @@ import { Label } from './ui';
 import { SoundControl } from './Controls';
 import { glassBtn } from './ui';
 import { WaveRange } from './WaveRange';
+import { useT } from '../i18n';
 
 /** Moving any slider counts as the user gesture that may start audio. */
 function setLevel(k: keyof MixLevels, v: number) {
@@ -30,6 +31,7 @@ function Slider({ k, label, note }: { k: keyof MixLevels; label: string; note?: 
 /** Sound on/off, master volume and every mixer channel. Mounted once; shown or hidden. */
 /** Comfort mode: one quiet switch under the sound switch. */
 function ComfortToggle() {
+  const t = useT();
   const comfort = useStore((s) => s.comfort);
   return (
     <div className="flex items-center gap-3">
@@ -40,27 +42,29 @@ function ComfortToggle() {
         onClick={() => setComfort(!comfort)}
         className={`shrink-0 tap rounded-btn px-4 h-12 text-[13.5px] ${comfort ? glassBtn(true) : `${glassBtn(false)} border-white/10 text-white/60 hover:text-white/90`}`}
       >
-        Comfort {comfort ? 'on' : 'off'}
+        {comfort ? t('sound.comfortOn', 'Comfort on') : t('sound.comfortOff', 'Comfort off')}
       </button>
-      <span className="text-[10.5px] leading-snug text-white/40">Slower motion, softer glow.</span>
+      <span className="text-[10.5px] leading-snug text-white/40">{t('sound.comfortHint', 'Slower motion, softer glow.')}</span>
     </div>
   );
 }
 
 /** The Winter Globe's music level: shown only where there is music. */
 function MusicSlider() {
+  const t = useT();
   const show = useStore((s) => s.material === 'snow' && s.musicOn);
   const v = useStore((s) => s.musicVolume);
   if (!show) return null;
   return (
     <div className="flex items-center gap-2.5">
-      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 w-[38px]" aria-hidden>Music</span>
-      <WaveRange variant="bars" label="Music volume" value={v} onChange={setMusicVolume} className="flex-1" />
+      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 min-w-[38px]" aria-hidden>{t('sound.music', 'Music')}</span>
+      <WaveRange variant="bars" label={t('sound.musicVolume', 'Music volume')} value={v} onChange={setMusicVolume} className="flex-1" />
     </div>
   );
 }
 
 export function SoundPanel() {
+  const t = useT();
   const resetMix = () => {
     save('mix', DEFAULT_MIX);
     store.set({ mix: DEFAULT_MIX });
@@ -71,26 +75,26 @@ export function SoundPanel() {
       <MusicSlider />
       <ComfortToggle />
       <section>
-        <Label className="mb-1">Orb</Label>
-        <Slider k="orb" label="Material sound" />
-        <Slider k="breath" label="Breath cues" />
+        <Label className="mb-1">{t('sound.orb', 'Orb')}</Label>
+        <Slider k="orb" label={t('sound.materialSound', 'Material sound')} />
+        <Slider k="breath" label={t('sound.breathCues', 'Breath cues')} />
       </section>
       <section>
-        <Label className="mb-1">Nature</Label>
-        <Slider k="rain" label="Rain" />
-        <Slider k="wind" label="Wind" />
-        <Slider k="waves" label="Waves" />
-        <Slider k="birdsong" label="Bird chirps" />
-        <Slider k="fire" label="Fire" />
+        <Label className="mb-1">{t('sound.nature', 'Nature')}</Label>
+        <Slider k="rain" label={t('sound.rain', 'Rain')} />
+        <Slider k="wind" label={t('sound.wind', 'Wind')} />
+        <Slider k="waves" label={t('sound.waves', 'Waves')} />
+        <Slider k="birdsong" label={t('sound.birds', 'Bird chirps')} />
+        <Slider k="fire" label={t('sound.fire', 'Fire')} />
       </section>
       <section>
-        <Label className="mb-1">Frequencies</Label>
-        <Slider k="tone40" label="Pure tone · 40 Hz" note="Very low: small speakers may not play it." />
-        <Slider k="tone136" label="Pure tone · 136.1 Hz" />
-        <Slider k="binaural" label="Binaural · 6 Hz difference" note="Needs headphones: each ear hears a slightly different tone." />
+        <Label className="mb-1">{t('sound.frequencies', 'Frequencies')}</Label>
+        <Slider k="tone40" label={t('sound.tone40', 'Pure tone · 40 Hz')} note={t('sound.tone40Note', 'Very low: small speakers may not play it.')} />
+        <Slider k="tone136" label={t('sound.tone136', 'Pure tone · 136.1 Hz')} />
+        <Slider k="binaural" label={t('sound.binaural', 'Binaural · 6 Hz difference')} note={t('sound.binauralNote', 'Needs headphones: each ear hears a slightly different tone.')} />
       </section>
       <button type="button" onClick={resetMix} className="tap w-full rounded-btn border border-white/30 bg-white/10 h-11 text-[13px] font-bold text-white">
-        Reset Level
+        {t('sound.reset', 'Reset Level')}
       </button>
     </div>
   );

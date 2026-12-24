@@ -246,6 +246,7 @@ export class OrbScene {
     uPrism: { value: 0 },
     uDisc: { value: 0 },
     uMono: { value: 0 },
+    uGeoLight: { value: 0 },
     uStripes: { value: 0 },
     uResin: { value: 0 },
     uRetro: { value: 0 },
@@ -1294,6 +1295,7 @@ export class OrbScene {
     U.uPrism.value = f.prism;
     U.uDisc.value = f.disc;
     U.uMono.value = f.mono;
+    U.uGeoLight.value = f.disc; // Eliasson's sphere throws its light onto the room
     U.uStripes.value = f.stripes;
     U.uResin.value = f.resin;
     U.uRetro.value = f.retro;

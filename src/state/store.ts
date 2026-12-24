@@ -33,6 +33,7 @@ const LEN_KEY = 'break-ball.length';
 const MIX_KEY = 'break-ball.mix';
 export const COMFORT_KEY = 'break-ball.comfort';
 const MUSIC_KEY = 'break-ball.music-on';
+const LANG_KEY = 'break-ball.lang';
 const MUSIC_VOL_KEY = 'break-ball.music-volume';
 export const DEFAULT_MIX: MixLevels = {
   orb: 0.8, rain: 0, wind: 0, waves: 0, birdsong: 0, fire: 0, tone40: 0, tone136: 0, binaural: 0, breath: 0.5,
@@ -63,6 +64,23 @@ export function setMusicOn(v: boolean) {
     /* ignore */
   }
   store.set((s) => ({ musicOn: v, sound: v && !s.sound.enabled ? { ...s.sound, enabled: true } : s.sound }));
+}
+/** the interface language, kept for next time; the page's own lang follows it */
+export function setLang(v: 'en' | 'hu') {
+  try {
+    window.localStorage.setItem(LANG_KEY, JSON.stringify(v));
+  } catch {
+    /* ignore */
+  }
+  document.documentElement.lang = v;
+  store.set({ lang: v });
+}
+/** a saved choice, else Hungarian when the browser asks for it, else English */
+function initialLang(): 'en' | 'hu' {
+  const saved = load<string>(LANG_KEY, '', (v) => v === 'en' || v === 'hu');
+  const l = saved === 'hu' || saved === 'en' ? saved : (navigator.language || '').toLowerCase().startsWith('hu') ? 'hu' : 'en';
+  document.documentElement.lang = l;
+  return l;
 }
 /** the music's own volume (0..1), kept for next time */
 export function setMusicVolume(v: number) {
@@ -104,10 +122,10 @@ function firstVisit(): boolean {
   }
 }
 
-/** 24–27 December (the visitor's own date): the site opens on the Winter Globe, with its music */
-function christmasDays(): boolean {
+/** 24–26 December (the visitor's own date): the site opens on the Winter Globe, with its music */
+export function christmasDays(): boolean {
   const d = new Date();
-  return d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 27;
+  return d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 26;
 }
 
 const initial: AppState = {
@@ -120,6 +138,7 @@ const initial: AppState = {
   sound: { enabled: false, volume: 0.6 },
   comfort: typeof window !== 'undefined' ? load<boolean>(COMFORT_KEY, false, (v) => typeof v === 'boolean') : false,
   musicOn: typeof window !== 'undefined' ? load<boolean>(MUSIC_KEY, true, (v) => typeof v === 'boolean') : true,
+  lang: typeof window !== 'undefined' ? initialLang() : 'en',
   musicVolume: typeof window !== 'undefined' ? load<number>(MUSIC_VOL_KEY, 0.7, (v) => typeof v === 'number' && v >= 0 && v <= 1) : 0.7,
   time: { live: true, scrubHour: 12 },
   activeVideo:

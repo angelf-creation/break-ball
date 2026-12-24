@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MODE_PACE, saveBreath, store } from '../state/store';
+import { MODE_PACE, christmasDays, saveBreath, store } from '../state/store';
 import { MATERIAL_BY_ID } from '../data/materials';
 import type { BreathPresetId } from '../time/breath';
 import { MIN_LOG_SEC, SESSION_BY_ID } from '../data/sessions';
@@ -302,6 +302,30 @@ export function useAudioSync(audio: AudioEngine) {
     } catch {
       /* not available: nothing was stored */
     }
+    // 24–26 December: the Winter Globe opens with its music on. Browsers allow sound only after a
+    // tap or key, so the first one anywhere starts it, unless the music was switched off (that
+    // choice is kept) or the tap itself already turned sound on or off. Listened for on window,
+    // after the page's own handlers, so it never undoes the control that was tapped.
+    const festive = christmasDays();
+    const startMusic = (e: Event) => {
+      const s = store.get();
+      stopListening();
+      if (s.sound.enabled || !s.musicOn || s.material !== 'snow') return;
+      // a press on a control: wait for its click, which decides what it does
+      if (e.type === 'pointerup' && (e.target as Element | null)?.closest?.('button, input, a')) {
+        window.addEventListener('click', startMusic, { once: true });
+        return;
+      }
+      store.set({ sound: { ...s.sound, enabled: true } });
+    };
+    const stopListening = () => {
+      window.removeEventListener('pointerup', startMusic);
+      window.removeEventListener('keydown', startMusic);
+    };
+    if (festive && prev.material === 'snow' && prev.musicOn) {
+      window.addEventListener('pointerup', startMusic);
+      window.addEventListener('keydown', startMusic);
+    }
     const unsub = store.subscribe(() => {
       const s = store.get();
       if (s.sound.enabled !== prev.sound.enabled) {
@@ -319,6 +343,8 @@ export function useAudioSync(audio: AudioEngine) {
     });
     return () => {
       unsub();
+      stopListening();
+      window.removeEventListener('click', startMusic);
       audio.dispose();
     };
   }, [audio]);

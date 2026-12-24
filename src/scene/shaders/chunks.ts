@@ -328,6 +328,38 @@ uniform vec2 uCenter;   // orb centre, screen uv
 uniform float uOrbR;    // orb radius, fraction of screen height
 uniform vec3 uBleed;    // colour of the light the orb spills into the field
 uniform float uBleedAmt;
+uniform float uGeoLight;  // Eliasson: the lamp in the geodesic sphere throws its frame onto the room
+
+// Eliasson's geodesic spheres: steel struts along six families of parallel circles (one family
+// round each of the icosahedron's six axes), which cross into a web of small triangles.
+// n = circles per unit, hw = strut half-width (in circle spacings), soft = extra blur.
+// Returns x = strut 0..1, y and z = two random numbers for the cell under it.
+float geoStrut(float f, float hw, float soft){
+  float e = abs(fract(f + 0.5) - 0.5);
+  float fw = fwidth(f);
+  float w = fw + soft;
+  return (1.0 - smoothstep(hw - w, hw + w, e)) * (1.0 - smoothstep(0.25, 0.5, fw));
+}
+vec4 geoLattice(vec3 d, float n, float hw, float soft){
+  // + 0.5: each family's poles fall inside a cell, not on a strut shrunk to a dark disc
+  float f0 = dot(d, vec3(0.0, 0.5257, 0.8507)) * n + 0.5;
+  float f1 = dot(d, vec3(0.0, 0.5257, -0.8507)) * n + 0.5;
+  float f2 = dot(d, vec3(0.5257, 0.8507, 0.0)) * n + 0.5;
+  float f3 = dot(d, vec3(-0.5257, 0.8507, 0.0)) * n + 0.5;
+  float f4 = dot(d, vec3(0.8507, 0.0, 0.5257)) * n + 0.5;
+  float f5 = dot(d, vec3(-0.8507, 0.0, 0.5257)) * n + 0.5;
+  float st = max(max(max(geoStrut(f0, hw, soft), geoStrut(f1, hw, soft)), max(geoStrut(f2, hw, soft), geoStrut(f3, hw, soft))),
+                 max(geoStrut(f4, hw, soft), geoStrut(f5, hw, soft)));
+  vec3 a = floor(vec3(f0, f2, f4)), b = floor(vec3(f1, f3, f5));
+  return vec4(st, hash12(a.xy + a.z * 7.13 + b.x * 3.1), hash12(b.yz + a.x * 5.7 + 11.0), 0.0);
+}
+// one pane of his glass: mostly deep and bright blues, some clear, now and then gold;
+// dichroic, so the colour slides as the angle changes
+vec3 geoGlass(float h, float h2, float NdV){
+  vec3 c = h2 < 0.38 ? vec3(0.04, 0.12, 0.62) : (h2 < 0.68 ? vec3(0.12, 0.48, 0.95) : (h2 < 0.9 ? vec3(0.7, 0.78, 0.9) : vec3(0.95, 0.72, 0.22)));
+  vec3 film = thinFilm(NdV, 260.0 + 340.0 * h);
+  return mix(c, c * 0.4 + film * vec3(0.55, 0.7, 1.0), 0.35);
+}
 uniform float uStudio;   // Pashgian: a soft studio sweep with a coloured cast shadow
 uniform vec4 uAura;       // light moving around the ball: xy = its offset, z = strength, w = held breath 0..1
 uniform vec4 uMeteor;     // falling star: xy = start (orb radii, screen-aligned), z = heading, w = progress 0..1
@@ -409,6 +441,19 @@ vec3 fieldColor(vec2 uv){
     float ring = exp(-sq((length(ad) - 1.3) / 0.6));
     float lobes = 0.5 + 0.35 * cos(ga - uBreathSpin) + 0.2 * cos(2.0 * ga + uBreathSpin * 0.6 + 1.0);
     c += uBreathGlow.rgb * ring * max(lobes, 0.0) * uBreathGlow.w;
+  }
+  // Eliasson: the lamp inside the geodesic sphere throws its frame and its coloured glass
+  // onto the room, enlarged and soft: shards of blue and gold light crossed by strut shadows
+  if (uGeoLight > 0.002){
+    float rr = length(ad);
+    float ga = uFieldTime * 0.006;
+    vec3 dd = normalize(vec3(ad, 1.25));
+    dd.xz = mat2(cos(ga), -sin(ga), sin(ga), cos(ga)) * dd.xz;
+    vec4 L = geoLattice(dd, 4.0, 0.03, 0.06);
+    float fall = smoothstep(0.95, 1.2, rr) * exp(-max(rr - 1.0, 0.0) * 2.6);
+    float glassy = step(0.3, L.y);
+    vec3 shard = mix(vec3(1.0, 0.95, 0.85), geoGlass(L.y, L.z, 0.8) * 1.4, glassy);
+    c = c * (1.0 - 0.2 * L.x * fall * uGeoLight) + shard * (1.0 - L.x) * fall * 0.06 * uGeoLight;
   }
   // gentle vignette keeps dark areas at the frame edges
   vec2 e = uv - 0.5;

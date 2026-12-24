@@ -166,6 +166,7 @@ attribute float aGold;
 uniform float uPx;
 uniform float uTime;
 uniform float uGlitter;
+uniform float uFloor;
 varying float vGlint;
 varying float vAlpha;
 varying float vGold;
@@ -182,7 +183,9 @@ void main(){
   // each speck of glitter is a tiny flat flake: it flashes when it turns to face the light
   vGlint = pow(max(sin(uTime * sp + aGlint * 60.0), 0.0), mix(14.0, 8.0, aGold));
   vGold = g;
-  vAlpha = 1.0;
+  // phones: only the open water above the mountains shows glitter (their depth buffers are too
+  // coarse to hide it reliably behind the skiers and trees, so it is faded out down there instead)
+  vAlpha = smoothstep(uFloor, uFloor + 0.14, position.y);
 }`;
 const SNOW_FRAG = /* glsl */ `
 uniform float uW;
@@ -207,6 +210,7 @@ attribute float aSize;
 attribute float aSeed;
 uniform float uPx;
 uniform float uTime;
+uniform float uFloor;
 varying float vA;
 varying float vTw;
 void main(){
@@ -216,7 +220,7 @@ void main(){
   // the Christmas tree or the skiers
   gl_Position.z = gl_Position.w * 0.99999;
   gl_PointSize = max(1.5, aSize * uPx / max(-mv.z, 0.1));
-  vA = aA;
+  vA = aA * smoothstep(uFloor, uFloor + 0.14, position.y);
   vTw = pow(0.5 + 0.5 * sin(uTime * (4.0 + aSeed * 6.0) + aSeed * 40.0), 3.0);
 }`;
 const BURST_FRAG = /* glsl */ `
@@ -663,7 +667,7 @@ export class SnowGlobe extends Creature {
     g.add(shell);
 
     // ---- snow: flakes that fall, settle, and swirl up when the globe is shaken
-    this.N = compact ? 3000 : 6000; // fine glitter: many tiny specks
+    this.N = compact ? 1600 : 6000; // fine glitter: many tiny specks (fewer on a phone's small globe)
     this.p = new Float32Array(this.N * 3);
     this.v = new Float32Array(this.N * 3);
     this.rest = new Uint8Array(this.N);
@@ -681,7 +685,7 @@ export class SnowGlobe extends Creature {
     this.snowGeo.setAttribute('aGold', new THREE.BufferAttribute(gold, 1));
     this.snowMat = new THREE.ShaderMaterial({
       vertexShader: SNOW_VERT, fragmentShader: SNOW_FRAG, transparent: true, depthWrite: false,
-      uniforms: { uW: { value: 0 }, uGlitter: { value: 0 }, uPx: { value: renderer.getPixelRatio() * renderer.domElement.height * 0.9 }, uTime: { value: 0 } },
+      uniforms: { uW: { value: 0 }, uGlitter: { value: 0 }, uFloor: { value: compact ? 0.3 : -10 }, uPx: { value: renderer.getPixelRatio() * renderer.domElement.height * 0.9 }, uTime: { value: 0 } },
     });
     const flakes = new THREE.Points(this.snowGeo, this.snowMat);
     flakes.frustumCulled = false;
@@ -707,7 +711,7 @@ export class SnowGlobe extends Creature {
     this.burstMat = new THREE.ShaderMaterial({
       vertexShader: BURST_VERT, fragmentShader: BURST_FRAG, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uW: { value: 0 }, uPx: { value: renderer.getPixelRatio() * renderer.domElement.height * 0.9 }, uTime: { value: 0 } },
+      uniforms: { uW: { value: 0 }, uFloor: { value: compact ? 0.3 : -10 }, uPx: { value: renderer.getPixelRatio() * renderer.domElement.height * 0.9 }, uTime: { value: 0 } },
     });
     const sparks = new THREE.Points(this.burstGeo, this.burstMat);
     sparks.frustumCulled = false;

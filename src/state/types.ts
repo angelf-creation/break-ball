@@ -41,6 +41,8 @@ export interface AppState {
   comfort: boolean;
   /** the Winter Globe's Christmas music: on unless switched off there (persisted); it never plays elsewhere */
   musicOn: boolean;
+  /** interface language, kept on this device */
+  lang: 'en' | 'hu';
   /** the music's own level, 0..1 (persisted), under the master volume */
   musicVolume: number;
   time: { live: boolean; scrubHour: number };

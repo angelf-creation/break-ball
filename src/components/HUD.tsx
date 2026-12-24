@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
-import { setMusicOn, store, useStore } from '../state/store';
+import { setLang, setMusicOn, store, useStore } from '../state/store';
+import { useT } from '../i18n';
 import { ArtistPicker, MaterialPicker, PatternPicker, SpeakerIcon } from './Controls';
 import { Sessions } from './Sessions';
 import { Wordmark } from './Wordmark';
@@ -38,31 +39,34 @@ function Dimmable({ children, className = '', level = 'strong', style, keep = fa
 }
 
 function HistoryButton() {
+  const t = useT();
   const artist = useStore((s) => s.artist);
   const open = useStore((s) => s.historyOpen);
   return (
     <IconButton
-      className="!h-[46px]"
+      className="!h-[46px] max-[419px]:!w-[46px] max-[419px]:!px-0 max-[419px]:justify-center"
       aria-expanded={open}
       onClick={() => store.set((s) => ({ historyOpen: !s.historyOpen }))}
-      aria-label={`Did you know? About ${artist === 'default' ? 'the default animation' : artist}`}
+      aria-label={artist === 'default' ? t('hud.aboutDefault', 'Did you know? About the default animation') : t('hud.aboutArtist', 'Did you know? About {name}', { name: artist })}
     >
       {/* open book: same 1.6 stroke as the other HUD icons, nudged down 0.5px to sit on the text baseline */}
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: 'translateY(0.5px)' }}>
         <path d="M12 6.5C10 5 7.2 4.6 4 5v13c3.2-.4 6 0 8 1.5 2-1.5 4.8-1.9 8-1.5V5c-3.2-.4-6 0-8 1.5Z" />
         <path d="M12 6.5v13" />
       </svg>
-      Did you know?
+      {/* narrow phones: the book alone (the label stays for screen readers), so the bar fits */}
+      <span className="max-[419px]:sr-only">{t('hud.didYouKnow', 'Did you know?')}</span>
     </IconButton>
   );
 }
 
 function CalendarButton() {
+  const t = useT();
   const open = useStore((s) => s.calendarOpen);
   return (
     <CircleButton
       size={46}
-      aria-label="Practice calendar"
+      aria-label={t('hud.calendar', 'Practice calendar')}
       aria-expanded={open}
       onClick={() => store.set((s) => ({ calendarOpen: !s.calendarOpen, mixerOpen: false }))}
     >
@@ -148,14 +152,32 @@ function useDismissSound(panel: RefObject<HTMLElement | null>) {
   }, [open, panel]);
 }
 
+/** English / Magyar: shows the language it switches to */
+function LanguageButton() {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  return (
+    <CircleButton
+      size={46}
+      lang={lang === 'hu' ? 'en' : 'hu'}
+      aria-label={t('lang.switch', 'Váltás magyarra')}
+      title={t('lang.switch', 'Váltás magyarra')}
+      onClick={() => setLang(lang === 'hu' ? 'en' : 'hu')}
+    >
+      <span className="text-[12.5px] font-bold tracking-[0.06em]">{t('lang.button', 'HU')}</span>
+    </CircleButton>
+  );
+}
+
 function SoundButton() {
+  const t = useT();
   const open = useStore((s) => s.mixerOpen);
   const on = useStore((s) => s.sound.enabled);
   return (
     <CircleButton
       size={46}
       data-sound-toggle
-      aria-label={on ? 'Sound on: volume and mixer' : 'Sound off: volume and mixer'}
+      aria-label={on ? t('hud.soundOn', 'Sound on: volume and mixer') : t('hud.soundOff', 'Sound off: volume and mixer')}
       aria-expanded={open}
       onClick={() => store.set((s) => ({ mixerOpen: !s.mixerOpen, calendarOpen: false }))}
       className={on ? 'text-white/90' : ''}
@@ -167,15 +189,16 @@ function SoundButton() {
 
 /** The Winter Globe's Christmas music on / off: one quiet note icon, shown only on the globe. */
 function MusicButton() {
+  const t = useT();
   const on = useStore((s) => s.musicOn && s.sound.enabled);
   const globe = useStore((s) => s.material === 'snow');
   if (!globe) return null;
   return (
     <CircleButton
       size={46}
-      aria-label={on ? 'Turn music off' : 'Turn music on'}
+      aria-label={on ? t('hud.musicTurnOff', 'Turn music off') : t('hud.musicTurnOn', 'Turn music on')}
       aria-pressed={on}
-      title={on ? 'Music on' : 'Music off'}
+      title={on ? t('hud.musicOn', 'Music on') : t('hud.musicOff', 'Music off')}
       onClick={() => setMusicOn(!on)}
       className={on ? 'text-white' : 'text-white/55'}
     >
@@ -190,6 +213,7 @@ function MusicButton() {
 }
 
 function DesktopHUD() {
+  const t = useT();
   const mixerOpen = useStore((s) => s.mixerOpen);
   const sessionActive = useStore((s) => s.session.id !== 'free');
   const soundRef = useRef<HTMLDivElement>(null);
@@ -206,7 +230,7 @@ function DesktopHUD() {
         // 36px clear of the glass, but never higher than the top bar's line
         <div
           className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 ${globe ? '' : 'hidden'}`}
-          style={{ top: 'max(16px, calc(var(--orb-y, 400px) - var(--orb-r, 180px) - 36px - min(60px, (100vw - 440px) / 10.6)))' }}
+          style={{ top: 'max(16px, calc(var(--orb-y, 400px) - var(--orb-r, 180px) - 36px - min(60px, (100vw - 440px) / var(--greet-aspect, 10.6))))' }}
         >
           <Dimmable level="soft">
             <HolidayGreeting height={60} className="max-w-[calc(100vw-440px)]" />
@@ -220,6 +244,7 @@ function DesktopHUD() {
       )}
       <div ref={barRef} className="lens-bar absolute top-5 right-6 z-30">
         <Dimmable level="soft" className="flex items-center gap-2">
+          <LanguageButton />
           <CalendarButton />
           <MusicButton />
           <SoundButton />
@@ -245,12 +270,12 @@ function DesktopHUD() {
       <Dimmable className="absolute left-6 top-1/2 -translate-y-1/2 z-20 w-[244px]">
         <Panel className="px-5 py-6 flex flex-col gap-5 max-h-[calc(100vh-180px)] overflow-y-auto no-scrollbar">
           <div>
-            <Label className="px-1 mb-3">Material</Label>
+            <Label className="px-1 mb-3">{t('hud.material', 'Material')}</Label>
             <MaterialPicker />
           </div>
           <div className="h-px bg-white/10" />
           <div>
-            <Label className="px-1 mb-3">Pattern</Label>
+            <Label className="px-1 mb-3">{t('hud.pattern', 'Pattern')}</Label>
             <PatternPicker />
           </div>
         </Panel>
@@ -264,7 +289,7 @@ function DesktopHUD() {
           <Panel className="px-5 py-5 shrink-0 [@media(max-height:800px)]:!py-4">
             <section aria-labelledby="artist-heading">
               <h2 id="artist-heading" className="mb-3 px-1 font-display text-[25px] leading-none text-white">
-                Artist
+                {t('hud.artist', 'Artist')}
               </h2>
               <ArtistPicker />
             </section>
@@ -277,7 +302,7 @@ function DesktopHUD() {
 
       <div className="absolute bottom-6 left-6 z-10 flex flex-col gap-1.5">
         <Dimmable className="pointer-events-none">
-          <div className="title-shadow text-[12px] text-white/60 tracking-wide">Drag to tilt the ball · click to touch it</div>
+          <div className="title-shadow text-[12px] text-white/60 tracking-wide">{t('hud.dragHint', 'Drag to tilt the ball · click to touch it')}</div>
         </Dimmable>
       </div>
     </>
@@ -286,11 +311,11 @@ function DesktopHUD() {
 
 type Tab = 'material' | 'pattern' | 'artist' | 'session' | 'sound';
 // Sound is not a text tab on phones (it clipped to "Soun"): it is the speaker icon in the header
-const TABS: { id: Exclude<Tab, 'sound'>; label: string }[] = [
-  { id: 'material', label: 'Material' },
-  { id: 'pattern', label: 'Pattern' },
-  { id: 'artist', label: 'Artist' },
-  { id: 'session', label: 'Sessions' },
+const TABS: { id: Exclude<Tab, 'sound'>; key: string; label: string }[] = [
+  { id: 'material', key: 'hud.material', label: 'Material' },
+  { id: 'pattern', key: 'hud.pattern', label: 'Pattern' },
+  { id: 'artist', key: 'hud.artist', label: 'Artist' },
+  { id: 'session', key: 'hud.sessions', label: 'Sessions' },
 ];
 
 /**
@@ -299,6 +324,7 @@ const TABS: { id: Exclude<Tab, 'sound'>; label: string }[] = [
  * the scene centres the orb in the space left above it.
  */
 function MobileHUD() {
+  const tr = useT();
   const [tab, setTab] = useState<Tab | null>(null);
   const historyShown = useStore((s) => s.historyOpen && s.session.id === 'free');
   const calendarOpen = useStore((s) => s.calendarOpen);
@@ -353,6 +379,7 @@ function MobileHUD() {
     <>
       <div ref={barRef} className="lens-bar absolute top-[calc(env(safe-area-inset-top)+16px)] left-0 right-0 z-30 flex items-start justify-end px-4 gap-2">
         <Dimmable level="soft" className="shrink-0 flex items-center gap-2">
+          <LanguageButton />
           <MusicButton />
           <SoundButton />
           <CalendarButton />
@@ -366,7 +393,7 @@ function MobileHUD() {
         <Dimmable
           level="soft"
           className={`pointer-events-none absolute inset-x-0 z-20 px-5 flex justify-center ${globe ? '' : '!hidden'}`}
-          style={{ top: 'max(calc(env(safe-area-inset-top) + 66px), calc(var(--orb-y, 400px) - var(--orb-r, 170px) - 24px - min(46px, (100vw - 40px) / 10.6)))' }}
+          style={{ top: 'max(calc(env(safe-area-inset-top) + 66px), calc(var(--orb-y, 400px) - var(--orb-r, 170px) - 24px - min(46px, (100vw - 40px) / var(--greet-aspect, 10.6))))' }}
         >
           <HolidayGreeting height={46} className="max-w-[calc(100vw-40px)]" />
         </Dimmable>
@@ -414,7 +441,7 @@ function MobileHUD() {
           {tab === 'session' && <Sessions />}
         </div>
         {/* tab bar: inner padding keeps labels off the pill's curve, gaps keep tabs apart */}
-        <nav ref={navRef} className={`${glass} lens-host rounded-panel flex gap-1 p-2`} aria-label="Controls">
+        <nav ref={navRef} className={`${glass} lens-host rounded-panel flex gap-1 p-2`} aria-label={tr('hud.controls', 'Controls')}>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -429,7 +456,7 @@ function MobileHUD() {
                 tab === t.id ? 'rounded-full lens-tab-on' : `rounded-btn ${glassBtn(false)} text-white/75`
               }`}
             >
-              {t.label}
+              {tr(t.key, t.label)}
             </button>
           ))}
         </nav>

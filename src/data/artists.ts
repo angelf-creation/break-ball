@@ -26,8 +26,10 @@ export interface Artist {
   dates: string;
   palette: [string, string, string, string];
   form: ArtistForm;
-  /** 2–3 short sentences. Written from the sources listed in README. */
+  /** a few short sentences, in our own words; the artist's own words only in short quotes */
   history: string;
+  /** where the history comes from: credited under the text */
+  sources?: { label: string; url: string }[];
   /** What the orb does in this mode. */
   inOrb: string;
 }
@@ -40,13 +42,13 @@ const base: ArtistForm = {
 export const ARTISTS: Artist[] = [
   {
     id: 'default',
-    name: 'Default',
-    label: 'Default',
-    dates: 'A calming pause, for everyone',
+    name: 'Ang.Elf',
+    label: 'Ang.Elf',
+    dates: 'Default · the maker of Break Ball',
     palette: ['#6f8bff', '#8f72ff', '#c86bd6', '#ff6e86'], // calm: soft blue, lavender, orchid, rose-red
     form: base,
     history:
-      'Break Ball started as a personal animation study that grew over time with one simple goal: making a calming pause accessible to everyone, for free. Whether you’re burned out by screens, job searching, or heavy projects—even if you don’t call it “meditation”—let the sound and kinetic motion help quiet the noise and switch off a stressed brain.',
+      'This first started as a simple animation experiment and then evolved into what you see now. The next steps continue with more real-life analog footage, photos and more. Ang.Elf works with light, photography and motion, and is still near the beginning of the road. Next comes analog film, worked by hand with glass and ink, then folded together with digital motion, the analog always leading: grain, smear and happy accident over polish. What holds it all together is calm, art you can touch that slows you down. Break Ball began as one of these studies, with one simple wish: a calming pause, free for everyone.',
     inOrb: 'A glossy sphere with your animation wrapped around it: drag to tilt it, with its far side glimpsed dimly through the skin.',
   },
   {
@@ -57,41 +59,48 @@ export const ARTISTS: Artist[] = [
     palette: ['#1b1f6b', '#3d5bff', '#b46bff', '#ff7ab8'],
     form: { ...base, aperFlat: 1, still: 0.93, glow: 0.24, haze: 0.08 }, // very slow: relaxing
     history:
-      'Turrell studied perceptual psychology at Pomona College (BA 1965), including the Ganzfeld effect, before taking light itself as his material. His Skyspaces frame the sky through a roof aperture so it seems to sit flat on the ceiling; his Ganzfeld rooms remove visible edges so depth becomes uncertain.',
-    inOrb: 'A still, glowing orb with a flat circular window cut into its face, holding a near-still luminous field behind a crisp edge.',
+      `Turrell studied perceptual psychology at Pomona College, alongside mathematics, geology and astronomy, and began making light projections at UC Irvine. In 1966 the FBI arrested him for helping young men avoid the Vietnam draft, and he served a short prison sentence. Thanks, FBI. In his words: “My work has no object, no image, and no focus. What you are looking at is you looking.”`,
+    sources: [{ label: 'Barnebys', url: 'https://www.barnebys.co.uk/blog/james-turrell-8-facts-to-know' }],
+    inOrb: 'A flat disc of sky cut into the orb with a crisp edge, ringed by ledges of hidden light that glow blue, violet and magenta and slowly change colour, after his skyspaces and Aten Reign.',
   },
   {
     id: 'janssens',
     name: 'Ann Veronica Janssens',
     label: 'A. V. Janssens',
     dates: 'b. 1956 · Brussels',
-    palette: ['#1e9bff', '#ffd23a', '#ff7a2e', '#ff3fa8'],
-    form: { ...base, haze: 0.22, prism: 1, soften: 0.45, still: 0.35, glow: 0.34 },
+    // after her dichroic panes and projected light: cyan, yellow-green, amber, rose
+    palette: ['#2fc6d6', '#c9e03a', '#f08a2a', '#e8557f'],
+    form: { ...base, haze: 0.1, prism: 1, soften: 0.22, still: 0.35, glow: 0.3 },
     history:
-      'Janssens began filling enclosed rooms with coloured artificial haze in the late 1990s. In yellowbluepink (Wellcome Collection, London, 2015–16) visitors walked through mist dense enough that the room’s edges disappeared; the show opened a year-long programme on consciousness.',
-    inOrb: 'The ball becomes a volume of coloured light: a slow gradient from blue through yellow and orange to pink, a projected beam with crisp straight edges, fine ribbed-glass lines and thin dichroic glints. Its edge dissolves into the field.',
+      `Janssens fills rooms with coloured mist so dense that the walls disappear. She doesn’t try to steer how people take it: for some it is an experiment or a sculpture, some feel anxious, and she has heard from couples who married after meeting in her mist. It depends, she says, on their presence and what their brain produces in the moment.`,
+    sources: [{ label: 'Studio International', url: 'https://www.studiointernational.com/ann-veronica-janssens-interview-i-try-to-make-visible-the-invisible-hot-pink-turquoise-south-london-gallery/' }],
+    inOrb: 'The ball becomes cast dichroic glass, rippled like poured water, in amber, yellow-green and pale opal that slide to other colours as it turns, with a pool of cyan light and a rainbow edge drifting over it.',
   },
   {
     id: 'cruzdiez',
     name: 'Carlos Cruz-Diez',
     label: 'Carlos Cruz-Diez',
-    dates: '1923–2019',
-    palette: ['#ff2a55', '#22ff5e', '#3b2bff', '#ff8a1e'],
+    dates: '1923-2019',
+    // after his Physichromies: deep blue, orange, teal, salmon
+    palette: ['#173a7a', '#e98a3c', '#57b9c4', '#d46a73'],
     form: { ...base, stripes: 1, still: 0.2, glow: 0.3 },
     history:
-      'The Franco-Venezuelan kinetic artist treated colour as an “event” unfolding in space and time rather than a fixed property of pigment. His Physichromie series (from 1959) uses thin bands that shift colour as you move, and Chromosaturation (conceived 1965) immerses visitors in rooms of red, green and blue light.',
-    inOrb: 'The ball becomes a Chromosaturation room: walls of neon red, green and blue light meeting in soft gradients, fine Physichromie lines that shift colour as you move, and a small cube floating in the light.',
+      `Cruz-Diez called himself an artist working with a scientist’s discipline: “In my works, nothing is left to chance.” Everything was planned and programmed; freedom and feeling came in only when he chose the colours, with one rule, to say exactly what he meant. As he put it: “I don’t get inspired: I reflect.”`,
+    sources: [{ label: 'Cruz-Diez Foundation', url: 'https://cruz-diez.com/about/' }],
+    inOrb: 'The ball becomes a Physichromie: fine vertical fins over blocks of blue, orange and teal, and green diamonds round the back. The colours shift as the ball turns and as you move.',
   },
   {
     id: 'eliasson',
     name: 'Olafur Eliasson',
     label: 'Olafur Eliasson',
     dates: 'b. 1967',
-    palette: ['#3a1a05', '#ff9a1f', '#ffc94a', '#fff0b0'],
-    form: { ...base, disc: 1, mono: 0.75, haze: 0.35, still: 0.4, glow: 0.38 },
+    // after his geodesic glass spheres: deep and bright blues, silver, a touch of gold
+    palette: ['#0a1a4a', '#2456d6', '#8cc8ff', '#e2c46a'],
+    form: { ...base, disc: 1, still: 0.55, glow: 0.3 },
     history:
-      'For The Weather Project (Tate Modern, 2003–04) Eliasson hung a semicircle of about 200 mono-frequency lamps beneath a mirrored ceiling, so it read as a full sun seen through fine mist. Mono-frequency light is so narrow that other colours drop out and the hall looked yellow and black.',
-    inOrb: 'The ball becomes a glowing sun in sodium-yellow monochrome, cut by a dark horizon line.',
+      `Eliasson counts Bruce Nauman, James Turrell and Robert Irwin among his influences. At the 1998 Berlin Biennale he tested an idea by scattering a handful of powder into the Spree from a bridge near Museum Island. He also started Little Sun, a solar lamp launched on Kickstarter to bring light to off-grid communities in Ethiopia; it has grown into a global foundation, where each purchase is matched by a lamp sold at a locally affordable price to someone in need.`,
+    sources: [{ label: 'The Arts Society', url: 'https://theartssociety.org/arts-news-features/five-fantastic-facts-about-olafur-eliasson' }, { label: 'Little Sun', url: 'https://littlesun.com/about/' }],
+    inOrb: 'The ball becomes one of his geodesic spheres: steel struts and blue dichroic glass around a lamp, a smaller sphere turning inside, and its frame thrown onto the room as shards of light.',
   },
   {
     id: 'pashgian',
@@ -103,7 +112,8 @@ export const ARTISTS: Artist[] = [
     // Turrell's neighbour (both Pomona): his is a flat aperture, hers a solid luminous body
     form: { ...base, resin: 1, studio: 1, still: 0.9, glow: 0.2 },
     history:
-      "Pashgian casts her spheres in polyester resin — a declassified military material she took up after abandoning canvas. In her lenses the colour radiates out from the centre and goes to nothing at the ultra-thin edge, and many of her spheres hold a single element suspended inside the resin. She was the only woman in California's Light and Space movement, and her 2021 show was her first in New York since 1971 — a fifty-year gap.",
+      `Pashgian mixed pigment straight into the liquid resin before casting, so the colour sits deep inside the material instead of on its surface. Light passing through catches that suspended colour, and the sculpture seems to glow from a source somewhere within.`,
+    sources: [{ label: 'Solution Base', url: 'https://solutionbase.blog/helen-pashgian-top-5-facts-light-space-artist#manipulating-light-from-within' }],
     inOrb: 'Polished resin sphere, near-still. Colour at maximum density in the centre, fading to nothing at the rim.',
   },
   {
@@ -114,7 +124,8 @@ export const ARTISTS: Artist[] = [
     palette: ['#f4f6ff', '#1a1a1f', '#ff3b30', '#2f5bff'],
     form: { ...base, retro: 1, still: 0.5, glow: 0.1 },
     history:
-      "Driving through Malibu at dusk with the sun behind her, Corse noticed the white lane lines on the road seemed to emit light rather than reflect it — they were packed with glass microspheres for night visibility. In 1968 she began mixing the same highway beads into her paint, so the surface only lights up from where you happen to be standing. She says the work is 'not on the wall, it's in your perception.'",
+      `“I always thought that the essence of painting is not about the paint,” Corse has said. For more than fifty years she has used painting to explore light and perception, inventing methods and materials that make light both the subject and the material of the work, so its energy reaches beyond the surface of the canvas.`,
+    sources: [{ label: 'Pace Gallery', url: 'https://www.pacegallery.com/artists/mary-corse/' }],
     inOrb: 'A retroreflective skin of microspheres. The lit band follows your pointer, so moving is the only way to see the whole surface.',
   },
 ];

@@ -1,5 +1,6 @@
 import type { MaterialId } from './types';
 import type { BreathPresetId } from '../time/breath';
+import { tr } from '../i18n';
 
 /**
  * Local practice journal. No login, ever: everything lives in localStorage on
@@ -174,15 +175,15 @@ const minutes = (sec: number) => Math.max(1, Math.round(sec / 60));
 export function completionMessage(after: JournalEntry[], now = new Date()): { text: string; sparkle: boolean } {
   const last = after[after.length - 1];
   const m = last ? minutes(last.durationSec) : 1;
-  if (after.length <= 1) return { text: `First pause taken: ${m} min of slow breathing, saved in your calendar.`, sparkle: false };
+  if (after.length <= 1) return { text: tr('notice.first', 'First pause taken: {m} min of slow breathing, saved in your calendar.', { m }), sparkle: false };
   const today = after.filter((e) => dayKey(new Date(e.at)) === dayKey(now));
   if (today.length === 1 && dayRun(after, now) % 7 === 0)
-    return { text: 'Woow — a whole week of giving yourself space. Keep going.', sparkle: true };
+    return { text: tr('notice.week', 'Woow - a whole week of giving yourself space. Keep going.'), sparkle: true };
   if (today.length > 1) {
     const min = minutes(today.reduce((a, e) => a + e.durationSec, 0));
-    return { text: `${today.length} breaks today (${min} min) — giving your mind real breathing room.`, sparkle: false };
+    return { text: tr('notice.today', '{n} breaks today ({min} min) - giving your mind real breathing room.', { n: today.length, min }), sparkle: false };
   }
-  return { text: `${m} min · ${DEFAULT_DONE.toLowerCase()}`, sparkle: false };
+  return { text: tr('notice.plain', '{m} min · {done}', { m, done: DEFAULT_DONE.toLowerCase() }), sparkle: false };
 }
 
 /** local calendar day key, YYYY-MM-DD */

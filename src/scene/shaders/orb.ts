@@ -264,12 +264,30 @@ vec3 artist(vec3 col, vec2 s, vec2 v){
   vec2 p = v;
   float r = length(p);
 #ifdef G_APERFLAT
-  if (uAperFlat > 0.002){ // Turrell: glowing orb, flat window with a crisp edge (APER_COS in chunks.ts)
-    vec3 field = ganzField(p * 0.4) * 1.15 + uLightColor * 0.05;
+  if (uAperFlat > 0.002){ // Turrell: a skyspace window ringed by ledges of hidden light (Aten Reign)
+    // the window: a flat disc of sky, a little deeper at the top, its colour drifting slowly between
+    // day blue and twilight violet over about two minutes (his skyspaces at dusk)
+    float day = 0.5 + 0.5 * sin(uTime * 0.05);
+    vec3 skyTop = mix(vec3(0.05, 0.20, 0.78), vec3(0.20, 0.12, 0.62), day);
+    vec3 skyLow = mix(vec3(0.22, 0.46, 0.92), vec3(0.42, 0.34, 0.86), day);
+    vec3 field = mix(skyLow, skyTop, smoothstep(-0.6, 0.6, p.y)) * 1.05;
+    field *= 0.97 + 0.03 * (fbm(p * 0.9 + vec2(uTime * 0.004, 0.0)) * 0.5 + 0.5);
     float inside = 1.0 - smoothstep(0.6, 0.612, r);
-    // the orb around the window: a soft, even glow, slightly fogged (foam-like grain-free noise)
-    float fogN = fbm(p * 1.1 + vec2(uTime * 0.006, -uTime * 0.004)) * 0.5 + 0.5;
-    vec3 orb = palette(0.55 + r * 0.35) * (0.42 - 0.18 * r * r) * (0.93 + 0.07 * fogN);
+    // around it: five concentric ledges; each lit along its inner lip by light hidden in the step,
+    // fading into shade before the next. Blue near the window, violet, then magenta outward;
+    // the whole sequence slides slowly so each ring changes colour in turn.
+    float k = clamp((r - 0.612) / 0.388, 0.0, 1.0);
+    float rings = 5.0;
+    float idx = floor(k * rings), f = fract(k * rings);
+    float u = idx / (rings - 1.0);
+    float cyc = 0.5 + 0.5 * sin(uTime * 0.06 - u * 1.4);
+    vec3 cBlue = vec3(0.30, 0.30, 1.00), cViolet = vec3(0.62, 0.26, 0.95), cMag = vec3(0.98, 0.32, 0.72), cLav = vec3(0.72, 0.62, 0.95);
+    vec3 ring = mix(mix(cBlue, cViolet, u), mix(cViolet, cMag, u), cyc);
+    ring = mix(ring, cLav, 0.25 * (1.0 - u)); // the lavender ceiling around the sky
+    float aa = max(fwidth(k * rings), 1e-4);
+    float lip = 0.1 + 0.9 * exp(-f * 4.5) * smoothstep(0.0, aa * 1.5, f);
+    float shade = 1.0 - 0.45 * smoothstep(0.55, 1.0, f);
+    vec3 orb = ring * lip * shade * 1.05 + ring * exp(-f * 14.0) * smoothstep(0.0, aa * 1.5, f) * 0.55;
     col = mix(col, mix(orb, field, inside), uAperFlat);
   }
 #endif
@@ -281,40 +299,39 @@ vec3 artist(vec3 col, vec2 s, vec2 v){
   }
 #endif
 #ifdef G_PRISM
-  if (uPrism > 0.002){
-    vec2 p = s; // Janssens: the ball as a volume of coloured light
+  if (uPrism > 0.002){ // Janssens: cast dichroic glass, and a pool of projected light
+    vec2 p = s;
     float t = uTime;
-    // 1. light: a slow gradient through the palette (blue, yellow, orange, pink), turning
-    float ga = 0.6 + t * 0.012;
-    float g = dot(p, vec2(cos(ga), sin(ga))) * 0.5 + 0.5 + 0.08 * snoise(p * 1.2 + t * 0.01);
-    vec3 light = palette(1.0 - clamp(g, 0.0, 1.0));
-    light = mix(vec3(lum(light)), light, 1.2);
-    // 2. a projected beam: a wedge of light from a source near the lower left, with
-    //    crisp straight edges, falling off with distance and a pale hot spot at the source
-    vec2 src = vec2(-0.55 + 0.08 * sin(t * 0.013), -0.42 + 0.05 * cos(t * 0.011));
-    vec2 d = p - src;
-    float ang = atan(d.y, d.x);
-    float axis = 0.62 + 0.12 * sin(t * 0.009);
-    float sa = mod(ang - axis + 3.14159265, 6.2831853) - 3.14159265; // signed angle from the beam axis
-    float hw = 0.4;
-    float aw = fwidth(sa) * 1.2 + 0.002;
-    // one crisp edge (where the light is cut by the lamp's shutter), one soft spill edge
-    float wedge = (1.0 - smoothstep(hw - aw, hw + aw, sa)) * smoothstep(-hw - 0.3, -hw + 0.12, sa);
-    float dist = length(d);
-    float beam = wedge * exp(-dist * 0.55) * smoothstep(0.0, 0.06, dist);
-    // pale cyan-white at the source, taking on the light's colour as it travels
-    vec3 hot = mix(vec3(0.75, 0.97, 1.0) * 1.3, light * 0.9 + 0.1, smoothstep(0.05, 1.1, dist));
-    // 3. ribbed glass: fine vertical lenticular ribs (fade out before they reach pixel size)
-    float rx = p.x * 64.0 + 0.6 * sin(p.y * 2.5 + t * 0.02);
-    float ribAA = 1.0 - smoothstep(0.25, 0.5, fwidth(rx) / 6.2831853);
-    float ribs = mix(0.5, 0.5 + 0.5 * cos(rx), ribAA);
-    // 4. dichroic streaks: thin horizontal iridescent glints
-    float sy = p.y * 7.0 + 0.25 * snoise(vec2(p.x * 1.4, t * 0.015));
-    float streak = smoothstep(0.9, 1.0, cos(6.2831853 * sy)) * smoothstep(-0.2, 0.6, snoise(vec2(p.x * 2.2 + t * 0.01, floor(sy) * 3.7)));
-    vec3 dich = thinFilm(clamp(0.6 + 0.4 * p.x, 0.0, 1.0), 380.0 + 140.0 * snoise(vec2(floor(sy), t * 0.01)));
+    vec3 Nv = normalize(vNv);
+    float NdV = clamp(Nv.z, 0.0, 1.0);
+    // 1. cast glass: soft horizontal ripples, slightly wavy, with fine vertical streaks in the pour
+    float wy = p.y * 15.0 + 0.45 * sin(p.x * 2.3 + t * 0.03) + 0.2 * snoise(vec2(p.x * 1.5, p.y * 2.5 + t * 0.01));
+    float ripAA = 1.0 - smoothstep(0.3, 0.6, fwidth(wy) / 6.2831853);
+    float rip = mix(0.5, 0.5 + 0.5 * sin(wy), ripAA);
+    float streaks = snoise(vec2(p.x * 34.0, p.y * 1.6 + t * 0.004)) * 0.05;
+    // 2. three glasses across the ball, as her leaning panes: amber, yellow-green, pale opal
+    float z = p.x * 0.9 + 0.12 * sin(t * 0.011);
+    vec3 amber = vec3(0.95, 0.42, 0.07), lime = vec3(0.74, 0.88, 0.16), opal = vec3(0.8, 0.88, 0.96);
+    vec3 g = mix(amber, lime, smoothstep(-0.5, -0.12, z));
+    g = mix(g, opal, smoothstep(0.12, 0.5, z));
+    // dichroic: face on you see the glass's own colour, at an angle it slides to its opposite
+    vec3 film = thinFilm(NdV, 380.0 + 170.0 * rip + 90.0 * p.y);
+    g = mix(g, film * vec3(1.0, 0.85, 1.05), 0.25 + 0.5 * (1.0 - NdV));
+    g *= 0.72 + 0.34 * rip + streaks;
+    g += vec3(1.0, 0.97, 0.9) * pow(rip, 10.0) * 0.18 * ripAA; // light along the crests
+    // 3. a projected pool of cyan light with a rainbow fringe, drifting slowly over the glass
+    vec2 sc = vec2(-0.18 + 0.12 * sin(t * 0.011), 0.06 + 0.1 * cos(t * 0.009));
+    float sd = length(v - sc) / 0.24;
+    float core = 1.0 - smoothstep(0.7, 1.0, sd);
+    float h = clamp((sd - 0.85) / 0.75, 0.0, 1.0);
+    float hue = 0.62 * (1.0 - h); // blue at the core's edge, through green and yellow, to red outside
+    vec3 spec = clamp(vec3(abs(hue * 6.0 - 3.0) - 1.0, 2.0 - abs(hue * 6.0 - 2.0), 2.0 - abs(hue * 6.0 - 4.0)), 0.0, 1.0);
+    float ring = smoothstep(0.85, 0.97, sd) * (1.0 - smoothstep(1.2, 1.5, sd));
     // kept below 1.0 so the colours stay saturated instead of clipping and blooming to white
-    vec3 j = (light * (0.82 + 0.14 * ribs) * (1.0 - 0.25 * beam) + hot * beam) * 0.62 + dich * streak * 0.3;
-    col = mix(col, j, uPrism * 0.88);
+    vec3 j = g * 0.62;
+    j = mix(j, vec3(0.04, 0.6, 0.95) + vec3(0.3) * exp(-sd * sd * 6.0), core * 0.88);
+    j += spec * ring * 0.16;
+    col = mix(col, j, uPrism * 0.9);
   }
 #endif
 #ifdef G_RETRO
@@ -367,65 +384,85 @@ vec3 artist(vec3 col, vec2 s, vec2 v){
   }
 #endif
 #ifdef G_STRIPES
-  if (uStripes > 0.002){ // Cruz-Diez: Chromosaturation room + Physichromie lines + a floating cube
-    float t = uTime;
-    // 1. the neon room: three saturated fields of light (one per wall) meeting in soft
-    //    gradients where the walls turn. Driven by the 3D direction, so the walls move
-    //    around the ball as it turns, like walking through the rooms.
-    vec3 d = vDir;
-    float ra = t * 0.015;
-    vec2 xz = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * d.xz;
-    float wL = (1.0 - smoothstep(-0.35, 0.15, xz.x));                // left wall
-    float wR = smoothstep(-0.15, 0.35, xz.x);                // right wall
-    float wB = (1.0 - wL) * (1.0 - wR);                     // the far wall between them
-    vec3 room = uPal1 * wL + uPal0 * wR + uPal2 * wB;
-    // a warm floor glow and a shifting band where two lights mix
-    room = mix(room, uPal3, (1.0 - smoothstep(-0.8, -0.2, d.y)) * 0.55);
-    room += mix(uPal0, uPal2, 0.5) * 0.35 * exp(-sq(xz.x / 0.12)) * (1.0 - wB * 0.5);
-    room *= 0.72; // saturated but below clipping, so the colour stays pure instead of blooming white
-
+  if (uStripes > 0.002){ // Cruz-Diez: a Physichromie, fine lamellae over blocks of colour
     vec2 p = s;
-    // 2. Physichromie: fine vertical lamellae in three colours. Their colour shifts with
-    //    your viewpoint (and the pointer), and changes inside two overlapping circles.
+    float t = uTime;
     vec3 Nv = normalize(vNv);
-    float shift = Nv.x * 1.4 + uPointer.x * 0.35;
-    float lx = p.x * 26.0;
-    float circ = max(1.0 - smoothstep(0.43, 0.445, length(p - vec2(-0.2, -0.06))),
-                     1.0 - smoothstep(0.37, 0.385, length(p - vec2(0.24, 0.12))));
-    float k = fract(lx / 3.0 + shift * 0.33 + circ * 0.5);
-    vec3 lam = k < 0.333 ? uPal1 : (k < 0.666 ? uPal0 : uPal2);
-    float stripe = smoothstep(0.08, 0.22, fract(lx)) * (1.0 - smoothstep(0.62, 0.78, fract(lx)));
+    // where you stand: the lamellae's left faces show one colour plan, their right faces another,
+    // so the colour shifts as the ball turns and as the pointer moves
+    float view = clamp(Nv.x * 1.6 + uPointer.x * 0.45 + 0.15 * sin(t * 0.02), -1.0, 1.0);
+    // two works side by side round the ball: blocks of blue, orange, teal and salmon, and green diamonds.
+    // cA = the ground (what you see face on), cB and cC = the fins' two side faces
+    vec2 u = p * 0.5 + 0.5;
+    float work = mod(floor(u.x), 2.0);
+    u = fract(u);
+    vec3 cA, cB, cC;
+    if (work < 0.5){
+      vec3 blue = vec3(0.07, 0.2, 0.58), orange = vec3(0.98, 0.5, 0.1), teal = vec3(0.12, 0.62, 0.64);
+      vec3 salmon = vec3(0.95, 0.42, 0.38), sky = vec3(0.35, 0.55, 0.95), ochre = vec3(0.98, 0.74, 0.22);
+      cA = blue; cB = orange; cC = teal;
+      #define RECT(x0, y0, x1, y1) (step(x0, u.x) * step(u.x, x1) * step(y0, u.y) * step(u.y, y1))
+      float r1 = RECT(0.06, 0.53, 0.5, 0.92), r2 = RECT(0.1, 0.08, 0.52, 0.47), r3 = RECT(0.5, 0.42, 0.95, 0.88), r4 = RECT(0.56, 0.06, 0.92, 0.38);
+      float r5 = RECT(0.2, 0.62, 0.38, 0.82), r6 = RECT(0.64, 0.52, 0.84, 0.76);
+      cA = mix(cA, orange, r1); cA = mix(cA, salmon, r2); cA = mix(cA, teal, r3); cA = mix(cA, sky, r4); cA = mix(cA, ochre, r5); cA = mix(cA, blue, r6);
+      cB = mix(cB, teal, r1); cB = mix(cB, ochre, r2); cB = mix(cB, salmon, r3); cB = mix(cB, orange, r4); cB = mix(cB, blue, r5); cB = mix(cB, orange, r6);
+      cC = mix(cC, salmon, r1); cC = mix(cC, blue, r2); cC = mix(cC, orange, r3); cC = mix(cC, teal, r4); cC = mix(cC, teal, r5); cC = mix(cC, ochre, r6);
+      #undef RECT
+      // a dark band across the middle, as in the panel
+      float band = step(0.485, u.y) * step(u.y, 0.525);
+      cA = mix(cA, blue * 0.55, band); cB = mix(cB, blue * 0.55, band); cC = mix(cC, blue * 0.55, band);
+    } else {
+      // diamonds: rows of green peaks, each row a little lighter, moss to emerald
+      float zig = abs(fract(u.x * 7.0) - 0.5) * 0.28;
+      float row = floor((u.y + zig) * 5.0);
+      float k = hash12(vec2(floor(u.x * 7.0), row));
+      cA = mix(vec3(0.05, 0.42, 0.14), vec3(0.5, 0.74, 0.08), k) * (0.75 + 0.07 * row);
+      cB = mix(vec3(0.02, 0.5, 0.42), vec3(0.95, 0.7, 0.12), fract(k + 0.37));
+      cC = mix(vec3(0.1, 0.22, 0.6), vec3(0.85, 0.3, 0.3), fract(k + 0.71));
+    }
+    // the lamellae: thin vertical fins standing off the ground. Face on you see the ground and
+    // each fin's thin white edge; turn, and one side face of every fin opens up in its own colour
+    float lx = p.x * 70.0;
+    float fx = fract(lx);
     float aa = 1.0 - smoothstep(0.3, 0.6, fwidth(lx));
-    vec3 lines = mix(room * 0.45, lam * 0.85, stripe * aa + (1.0 - aa) * 0.4);
-    // the lines fade in toward the middle band, the rooms own the edges
-    float lineAmt = 0.36 * (1.0 - smoothstep(0.5, 0.95, length(p)));
-    vec3 c = mix(room, lines, lineAmt);
-
-    // 3. a cube floating in the light, in the complementary colour, gently swaying
-    vec2 cc = vec2(0.22 + 0.02 * sin(t * 0.05), 0.4 + 0.015 * cos(t * 0.04));
-    float cs = 0.15;
-    float sw = 0.12 * sin(t * 0.03);
-    vec2 q = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * (p - cc) / cs;
-    float hx = abs(q.x), hy = abs(q.y);
-    float hexD = max(hx / 0.866, (hx * 0.5 + hy * 0.866) / 0.866);
-    float ca = fwidth(hexD) + 1e-3;
-    float cube = 1.0 - smoothstep(1.0 - ca, 1.0 + ca, hexD);
-    vec3 cubeC = q.y > abs(q.x) * 0.577 ? uPal1 * 0.95 : (q.x < 0.0 ? uPal1 * 0.62 : uPal1 * 0.42);
-    c = mix(c, cubeC, cube);
-
-    col = mix(col, c, uStripes);
+    float fw = fwidth(lx) + 1e-3;
+    float edge = smoothstep(0.0, fw, fx) * (1.0 - smoothstep(0.1, 0.1 + fw, fx));
+    float open = abs(view) * 0.62; // how much of each period the side face covers
+    float face = smoothstep(0.1, 0.1 + fw, fx) * (1.0 - smoothstep(0.1 + open, 0.1 + open + fw, fx));
+    vec3 side = view > 0.0 ? cB : cC;
+    vec3 sharp = mix(mix(cA, side, face), vec3(0.86, 0.85, 0.8), edge * 0.5);
+    // too fine to resolve: the eye mixes them, as it does in front of the real work
+    vec3 avg = mix(cA, side, open) * 0.94 + 0.04;
+    vec3 c = mix(avg, sharp, aa);
+    col = mix(col, c * 0.74, uStripes);
   }
 #endif
 #ifdef G_DISC
-  if (uDisc > 0.002 || uMono > 0.002){ // Eliasson: the whole ball is a sodium sun, cut by a horizon
-    vec3 sodium = vec3(1.0, 0.62, 0.16);
-    col = mix(col, mix(vec3(lum(col)), sodium * lum(col) * 2.2, 0.85), uMono);
-    float limb = 1.0 - 0.38 * r * r; // limb darkening, like a real sun
-    float grain = fbm(p * 3.0 + uTime * 0.03) * 0.06;
-    vec3 sun = sodium * (1.05 * limb + grain) + vec3(1.0, 0.85, 0.5) * exp(-r * r * 4.0) * 0.35;
-    col = mix(col, sun, uDisc * 0.9);
-    float horizon = exp(-sq(p.y / 0.018));
-    col = mix(col, col * 0.18, horizon * uDisc * 0.85);
+  if (uDisc > 0.002){ // Eliasson: a geodesic sphere of steel struts and dichroic glass, a lamp inside
+    vec3 d = normalize(vDir);
+    vec3 Nv = normalize(vNv);
+    float NdV = clamp(Nv.z, 0.0, 1.0);
+    // the lamp: light pouring out from the middle, blue where it passes the far glass
+    float lamp = exp(-r * r * 2.6);
+    vec3 c = mix(vec3(0.015, 0.02, 0.05), vec3(0.18, 0.34, 0.85), lamp) + vec3(0.95, 0.97, 1.0) * exp(-r * r * 16.0) * 0.55;
+    // a second, smaller sphere nested inside, turning slowly the other way; seen through the first
+    float ia = uTime * 0.02;
+    vec3 di = d;
+    di.xz = mat2(cos(ia), -sin(ia), sin(ia), cos(ia)) * di.xz;
+    di.yz = mat2(0.8, -0.6, 0.6, 0.8) * di.yz;
+    vec4 I = geoLattice(di, 3.0, 0.025, 0.0);
+    float iGlass = step(0.4, I.y);
+    c = mix(c, c * 0.35 + geoGlass(I.y, I.z, NdV) * (0.15 + 0.75 * lamp), iGlass * 0.7);
+    c = mix(c, c * 0.25, I.x * 0.75);
+    // the outer sphere: most cells glazed, some open to the light inside
+    vec4 O = geoLattice(d, 5.0, 0.028, 0.0);
+    float oGlass = step(0.3, O.y);
+    vec3 pane = geoGlass(O.y, O.z, NdV) * (0.28 + 0.95 * lamp);
+    c = mix(c, c * 0.3 + pane, oGlass * 0.82);
+    // the struts: steel, dark against the lamp, catching silver light toward the edge
+    vec3 steel = mix(vec3(0.03, 0.035, 0.05), vec3(0.62, 0.66, 0.74), 0.1 + 0.6 * pow(1.0 - NdV, 2.0));
+    c = mix(c, steel, O.x);
+    col = mix(col, c * 0.85, uDisc * 0.95);
   }
 #endif
   return col;
@@ -1078,7 +1115,7 @@ void main(){
   // glossy surface: environment reflection + speculars (all non-mirror materials)
   // Turrell's field is matte and even, like fog: no sharp speculars in his mode
   // frost diffuses reflections (frosted, it glows rather than mirrors)
-  float gloss = (1.0 - 0.85 * uAperFlat) * (1.0 - uMatte);
+  float gloss = (1.0 - 0.85 * uAperFlat) * (1.0 - 0.55 * uDisc) * (1.0 - 0.6 * uStripes) * (1.0 - uMatte);
   gloss *= (1.0 - uStars) * (1.0 - uWrap) * (1.0 - uInk) * (1.0 - uFerroLook) * (1.0 - uBubble); // these draw their own reflections
   body += gloss * (env(refl) * (0.03 + 0.75 * fres) * (0.35 + 0.65 * max(uRefract, uClarity)) * (1.0 - 0.75 * uResin)
          + uLightColor * (0.2 * pow(NdH, 70.0) * uOrigin + 1.6 * pow(NdH, 300.0) * (1.0 - uOrigin)) * (1.0 - 0.75 * uSoft));
@@ -1099,7 +1136,7 @@ void main(){
   float filmD = 320.0 + 160.0 * snoise(vDir.xy * 1.7 + vDir.z + uTime * 0.03);
   vec3 film = thinFilm(NdV, filmD);
   float edgeLine = smoothstep(0.94, 0.995, r);
-  float rimFade = (1.0 - 0.7 * uStars) * (1.0 - uGanz * 0.8) * (1.0 - uSoften * 0.85) * (1.0 - 0.7 * uResin) * (1.0 - 0.8 * uAperFlat) * (1.0 - 0.9 * uMatte);
+  float rimFade = (1.0 - 0.7 * uStars) * (1.0 - uGanz * 0.8) * (1.0 - uSoften * 0.85) * (1.0 - 0.7 * uResin) * (1.0 - 0.8 * uAperFlat) * (1.0 - 0.6 * uDisc) * (1.0 - 0.6 * uStripes) * (1.0 - 0.9 * uMatte);
   col += (rim * (film * 0.55 * uFilm + uLightColor * 0.08) + edgeLine * film * 0.1 * uFilm) * rimFade;
 
   col *= 1.0 + uSession * (uBreath - 0.5) * 0.18;
