@@ -77,12 +77,14 @@ export interface GeneratorMix {
   wrap: number;
   /** Campfire: the campfire film in a glass ball (scene/fireplace.ts) */
   fire: number;
+  /** Mom's Lamp: glass beads round a warm bulb, ray-traced (scene/momsLamp.ts) */
+  lamp: number;
 }
 
 export const NONE: GeneratorMix = {
   origin: 0, refract: 0, absorb: 0, clarity: 0, caustic: 0,
   film: 0, root: 0, petal: 0, gill: 0, sss: 0, nebula: 0, crack: 0, matte: 0, emit: 0, specks: 0, dust: 0, soft: 0,
-  bubble: 0, ferro: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0, fire: 0,
+  bubble: 0, ferro: 0, frost: 0, globe: 0, stars: 0, ink: 0, wrap: 0, fire: 0, lamp: 0,
 };
 export const GEN_KEYS = Object.keys(NONE) as (keyof GeneratorMix)[];
 
@@ -371,6 +373,20 @@ export const MATERIALS: MaterialPreset[] = [
       event: { voice: 'crackle', ticks: [6, 3], spread: 0.3, band: [220, 600], q: 1.4, settle: 0.02, amp: 0.05, gap: [0.02, 0.09] },
       rate: 0.9,
       file: 'audio/fireplace.m4a',
+    },
+  },
+  {
+    // the owner's mother's lamp (Inspiration/IMG_8891-8898): clear glass beads on a white lace
+    // frame round one warm bulb; a touch presses the beads in and they chime like glass
+    id: 'lamp', label: "Mom's Lamp", hint: 'Clear glass beads round a bulb; tap to switch on its cosy light, drag across the beads and they chime', group: 'light', sessionSafe: true,
+    swatch: 'radial-gradient(circle at 50% 48%,#fffaf0,#ffe9c4 16%,#d9c7a6 30%,#8a7a64 48%,#2a2118 72%,#0e0b08 92%)',
+    gen: { ...NONE, lamp: 1 },
+    physics: { rippleK: 1, rippleSpeed: 0.1, rippleDecay: 3, rippleAmp: 0, jelly: 0, fluid: 0 },
+    sound: {
+      // a quiet room, and the clink of solid glass beads (higher and shorter than the Glass ball)
+      bed: [{ kind: 'noise', color: 'brown', filter: { type: 'lowpass', freq: 260, q: 0.5 }, gain: 0.012, lfo: { target: 'gain', rate: 0.05, depth: 0.004 } }],
+      event: { voice: 'bell', notes: [783.99, 880, 987.77, 1174.66, 1318.51], partials: [[1, 1, 0.9], [2.76, 0.18, 0.45], [5.4, 0.05, 0.2]], amp: 0.022 },
+      rate: 0.18,
     },
   },
   {

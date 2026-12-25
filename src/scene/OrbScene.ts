@@ -16,6 +16,7 @@ import { VideoSource, VIDEO_DISC } from './videoSource';
 import { InkSim } from './inkSim';
 import { SnowGlobe } from './snowGlobe';
 import type { Fireplace } from './fireplace';
+import type { MomsLamp } from './momsLamp';
 import { makeFrostTexture, makeRootTexture, makeSphereLattice } from './growth';
 import { buildCreature, CREATURE_KEYS, type Creature, type CreatureKey } from './creatures';
 import { orbVertex, orbFragment } from './shaders/orb';
@@ -850,6 +851,8 @@ export class OrbScene {
     }
     // Campfire: a touch stirs the fire (it flares warmer) and small flames spring up where it lands
     if (this.gen.fire > 0.5) (this.creatures.get('fire') as Fireplace | undefined)?.stir(strength > 0.8 ? 1 : 0.4 * strength, dir);
+    // Mom's Lamp: the beads under the finger are pressed in and spring back; the bulb warms
+    if (this.gen.lamp > 0.5) (this.creatures.get('lamp') as MomsLamp | undefined)?.stir(strength > 0.8 ? 1 : 0.4 * strength, dir);
     // Winter Globe: a touch is a little shake of the globe
     if (this.gen.globe > 0.5) {
       const globe = this.creatures.get('globe') as SnowGlobe | undefined;
@@ -1367,6 +1370,10 @@ export class OrbScene {
         const camLocal = c.group.worldToLocal(this.tmpV.copy(this.camera.position));
         (c as Fireplace).update(dt * (0.5 + 0.5 * this.pace), camLocal, reduced);
       } else if (key === 'fire') (c as Fireplace).sleep(dt);
+      if (key === 'lamp' && w > 0.002) {
+        const camLocal = c.group.worldToLocal(this.tmpV.copy(this.camera.position));
+        (c as MomsLamp).update(dt * (0.5 + 0.5 * this.pace), camLocal, reduced, this.sessionW * this.breath + (1 - this.sessionW) * 0.5, this.holdW);
+      }
       if (w > 0.002 && (key === 'nebula' || key === 'crack')) {
         c.group.updateMatrixWorld(true);
         U.uInvModel.value.copy(c.group.matrixWorld).invert();
@@ -1675,7 +1682,7 @@ export class OrbScene {
     this.bloom.strength = (s.comfort ? 0.6 : 1) * (0.4 - ganz * 0.22 - this.sessionW * 0.1 + f.disc * 0.12 + U.uBloom.value * 0.3 + this.holdW * 0.06);
     // the fire is a film: shown as filmed, so no bloom haze over it
     this.bloom.radius = 0.55 - 0.4 * this.gen.fire;
-    this.bloom.strength *= 1 - 0.92 * this.gen.fire;
+    this.bloom.strength *= (1 - 0.92 * this.gen.fire) * (1 - 0.45 * this.gen.lamp);
     U.uBleedAmt.value += U.uBloom.value * 0.14;
 
     this.updateLens(s.reducedMotion, s.comfort, dt);

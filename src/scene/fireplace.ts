@@ -210,7 +210,7 @@ void main(){
   gl_FragColor = vec4((c * a * 0.9 + vec3(1.0, 0.45, 0.12) * halo) * uW, 1.0);
 }`;
 
-const GLASS_VERT = /* glsl */ `
+export const GLASS_VERT = /* glsl */ `
 varying vec3 vN;
 varying vec3 vWp;
 void main(){
@@ -230,7 +230,7 @@ void main(){
  *    bright crescent
  * Premultiplied: alpha is how much of the film the glass covers, colour is what it adds.
  */
-const GLASS_FRAG = /* glsl */ `
+export const GLASS_FRAG = /* glsl */ `
 uniform float uW;
 varying vec3 vN;
 varying vec3 vWp;

@@ -911,7 +911,18 @@ export class SnowGlobe extends Creature {
       });
     }
     this.std.forEach((m) => (m.opacity = w));
+    // once it is less than half there it stops writing depth, so the scene fading in is never
+    // cut off by an almost invisible snow floor (its own overlaps are hidden by then)
+    const depth = w > 0.5;
+    if (depth !== this.depthOn) {
+      this.depthOn = depth;
+      // only the parts that write depth by design (never the glass, which must stay see-through)
+      if (!this.depthBase) this.depthBase = [...this.std, this.domeMat].filter((m) => m.depthWrite);
+      this.depthBase.forEach((m) => (m.depthWrite = depth));
+    }
   }
+  private depthOn = true;
+  private depthBase: THREE.Material[] | null = null;
 
   dispose() {
     super.dispose();

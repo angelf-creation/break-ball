@@ -182,6 +182,8 @@ const HU: Record<string, string> = {
   'material.snow.hint': 'Karácsonyi hógömb; húzással fordítsd és rázd meg, és nézd, ahogy kavarog, majd leül a hó',
   'material.fire': 'Tábortűz',
   'material.fire.hint': 'Tábortűz egy tó partján alkonyatkor, üveggömbbe zárva',
+  'material.lamp': 'Anya lámpája',
+  'material.lamp.hint': 'Átlátszó üveggyöngyök egy izzó körül; koppints, és meleg, otthonos fénnyel felgyullad, húzd végig az ujjad a gyöngyökön, és csilingelnek',
   'material.starfall': 'Csillaghullás',
   'material.starfall.hint': 'Tiszta éjszakai égbolt hulló csillagokkal; koppints, és hullik egy',
   'material.dust': 'Por',

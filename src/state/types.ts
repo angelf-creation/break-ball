@@ -3,7 +3,7 @@ export type MaterialId =
   | 'ice'
   | 'flower' | 'mushroom' | 'root' | 'medusa' | 'pillow'
   | 'bubble' | 'ferro' | 'frost'
-  | 'snow' | 'starfall' | 'wrap' | 'ink' | 'fire';
+  | 'snow' | 'starfall' | 'wrap' | 'ink' | 'fire' | 'lamp';
 export type PatternId = 'opcell' | 'moire' | 'cymatic' | 'ganzfeld';
 export type ArtistId = 'default' | 'turrell' | 'janssens' | 'cruzdiez' | 'eliasson' | 'pashgian' | 'corse';
 export type SessionId = 'free' | 'm5' | 'm15' | 'm42' | 'm60';
@@ -17,7 +17,7 @@ export type AppMode = 'session' | 'play';
 export type VideoKind = 'desktop' | 'phone';
 
 export const MATERIAL_ORDER: MaterialId[] = [
-  'default', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'water', 'ferro', 'powder',
+  'default', 'lamp', 'glass', 'bubble', 'ink', 'jelly', 'dust', 'water', 'ferro', 'powder',
   'ice', 'frost', 'snow', 'fire', 'starfall',
   'flower', 'mushroom', 'root', 'medusa', 'pillow', 'wrap',
 ];

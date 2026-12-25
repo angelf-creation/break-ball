@@ -3,6 +3,7 @@ import { photoVert, photoFrag, denFrag, mandalaFrag, shellFrag, plainVert, moteV
 import { makeRelief, type Swell } from './photoRelief';
 import { SnowGlobe } from './snowGlobe';
 import { Fireplace } from './fireplace';
+import { MomsLamp } from './momsLamp';
 import { Creature } from './creature';
 
 /**
@@ -11,8 +12,8 @@ import { Creature } from './creature';
  * the first time it is chosen, lives inside the orb's group (so it turns with it) and
  * crossfades with the skin through its weight. Units: 1 = the ball's radius.
  */
-export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack' | 'globe' | 'fire';
-export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack', 'globe', 'fire'];
+export type CreatureKey = 'petal' | 'gill' | 'emit' | 'nebula' | 'crack' | 'globe' | 'fire' | 'lamp';
+export const CREATURE_KEYS: CreatureKey[] = ['petal', 'gill', 'emit', 'nebula', 'crack', 'globe', 'fire', 'lamp'];
 
 type Uniforms = Record<string, { value: unknown }>;
 export { Creature };
@@ -238,6 +239,7 @@ export function buildCreature(key: CreatureKey, U: Uniforms, compact: boolean, r
   switch (key) {
     case 'globe': return new SnowGlobe(U, renderer, compact);
     case 'fire': return new Fireplace(U, renderer, compact);
+    case 'lamp': return new MomsLamp(U, compact);
     case 'petal':
     case 'gill':
     case 'emit': return photoOrb(U, key, compact);
